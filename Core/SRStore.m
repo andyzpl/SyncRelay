@@ -1139,7 +1139,6 @@ static NSArray *SRGroupedTargets(NSArray *groups) {
         return [filtered subarrayWithRange:NSMakeRange(offset, MIN(limit, filtered.count - offset))];
     } transaction:NO error:error];
 }
-#undef SRDeliveryOutcomeSQL
 
 - (NSArray *)exceptionsForRun:(NSString *)run account:(NSString *)account limit:(NSUInteger)limit offset:(NSUInteger)offset error:(NSError **)error {
     return [self perform:^id{
@@ -1872,4 +1871,5 @@ static NSString *SRTokenFromSnapshot(NSString *json) {
             @"truncated": @(objects.count >= cap), @"listedCount": @(rows.count)};
     }
 }
+#undef SRDeliveryOutcomeSQL
 @end

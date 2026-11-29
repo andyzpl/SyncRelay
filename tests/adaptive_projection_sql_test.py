@@ -11,6 +11,8 @@ def queries(body):
         sql=''.join(re.findall(r'@?"([^"\n]*)"',expression))
         if sql.startswith('SELECT '): yield sql
 class AdaptiveProjectionSQLTests(unittest.TestCase):
+    def test_outcome_macro_is_defined_until_after_stats(self):
+        self.assertGreater(STORE.index("#undef SRDeliveryOutcomeSQL"), STORE.index("- (NSDictionary *)libraryItemSendStats:"))
     def test_queries_execute_in_current_schema(self):
         db=sqlite3.connect(':memory:');schema(db)
         methods=(('- (NSArray<NSDictionary *> *)activeRunsForAccount:', '- (NSArray *)historyForRule:'),('- (NSDictionary *)libraryItemSendStats:', '- (NSArray<NSDictionary *> *)libraryTasksForItem:'))
