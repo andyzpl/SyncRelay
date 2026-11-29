@@ -113,6 +113,7 @@ static void checkFrozenHistory(NSString *root, NSUserDefaults *defaults) {
     CHECK(![store forwardingTargetGroupsForRun:run account:@"other" error:NULL]);
     CHECK([store libraryGroupHistoryForItem:item version:version account:@"account" error:NULL].count == 0);
     CHECK(![store libraryGroupHistoryForItem:item version:version account:@"other" error:NULL]);
+    CHECK([store resumeRun:run error:NULL]);
     NSDictionary *attempt = [store claimNextForRun:run error:NULL]; CHECK(attempt);
     NSDictionary *source = [store smallGroupRun:run account:@"account" error:NULL][@"source"];
     CHECK([store claimSmallGroupDelivery:attempt source:source account:@"account" error:NULL]);
