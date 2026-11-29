@@ -10,6 +10,10 @@
 #import <ImageIO/ImageIO.h>
 #import "SRLocalImagePreviews.h"
 
+static UIViewController *SRCreateLibraryGroupedTargetPicker(SRStore *store, NSString *account,
+    BOOL (^verifyAccount)(void), void (^openGroups)(UIViewController *), NSString *item, NSString *version,
+    void (^completion)(NSArray<NSString *> *, NSArray<NSDictionary *> *));
+
 /* A page-local, memory-only cache. Work is serial and downsampled off the UI
  * thread; invalidation rejects in-flight results as well as queued reads. */
 @interface SRLocalImagePreviews ()
@@ -459,7 +463,7 @@ static NSString *SRLibraryVersionBody(NSDictionary *version) {
     NSString *version = [self.entry[@"current_version_id"] copy];
     if (!version.length) return;
     __weak typeof(self) weakSelf = self;
-    UIViewController *picker = SRCreateGroupedTargetPicker(self.store, self.account, self.verifyAccount, self.openGroups, ^(NSArray<NSString *> *targets, NSArray<NSDictionary *> *groups) {
+    UIViewController *picker = SRCreateLibraryGroupedTargetPicker(self.store, self.account, self.verifyAccount, self.openGroups, self.item, version, ^(NSArray<NSString *> *targets, NSArray<NSDictionary *> *groups) {
         SRLibraryItemScreen *detail = weakSelf;
         if (!detail || detail.navigationController.topViewController != detail || ![detail canChooseTargets] || ![detail verified]) return;
         if (![detail.entry[@"current_version_id"] isEqual:version]) {
@@ -1074,6 +1078,9 @@ static NSString *SRLibraryVersionBody(NSDictionary *version) {
 /* ------------------------------------------------------------------------ */
 
 @interface SRTargetPickerScreen : UITableViewController
+@property(nonatomic, copy) NSString *historyItem;
+@property(nonatomic, copy) NSString *historyVersion;
+@property(nonatomic, copy) NSDictionary<NSString *, NSDictionary *> *groupHistory;
 @property(nonatomic, strong) SRStore *store;
 @property(nonatomic, copy) NSString *account;
 @property(nonatomic, copy) BOOL (^verifyAccount)(void);
@@ -1111,6 +1118,7 @@ static NSString *SRLibraryVersionBody(NSDictionary *version) {
 }
 - (void)resigningActive:(__unused NSNotification *)notification {
     self.rules = @[];
+    self.groupHistory = nil;
     self.problem = @"返回前台后重新核对";
     [self.selectedRules removeAllIndexes];
     [self updateSelection];
@@ -1127,6 +1135,8 @@ static NSString *SRLibraryVersionBody(NSDictionary *version) {
     [self.selectedRules removeAllIndexes];
     BOOL verified = [self verified];
     self.rules = verified ? [self readGroups] : nil;
+    self.groupHistory = verified && self.rules.count && self.historyItem.length ?
+        [self.store libraryGroupHistoryForItem:self.historyItem version:self.historyVersion account:self.account error:NULL] : nil;
     self.problem = !verified ? @"账号无法核对，请返回后重新打开" :
         (self.rules ? nil : @"暂时无法读取目标分组，请返回后重试");
     [self updateSelection];
@@ -1149,6 +1159,8 @@ static NSString *SRLibraryVersionBody(NSDictionary *version) {
         [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"picker"];
     SRStyleSettingsCell(cell);
     cell.textLabel.text = nil; cell.detailTextLabel.text = nil;
+    cell.accessoryView = nil;
+    cell.accessibilityValue = nil;
     cell.accessoryType = UITableViewCellAccessoryNone; cell.selectionStyle = UITableViewCellSelectionStyleNone;
     if (self.problem) {
         cell.textLabel.text = self.problem;
@@ -1166,7 +1178,29 @@ static NSString *SRLibraryVersionBody(NSDictionary *version) {
         NSArray *targets = [rule[@"targets"] isKindOfClass:NSArray.class] ? rule[@"targets"] : @[];
         cell.textLabel.text = [rule[@"name"] isKindOfClass:NSString.class] ? rule[@"name"] : @"未命名分组";
         cell.detailTextLabel.text = [NSString stringWithFormat:@"%lu 个群", (unsigned long)targets.count];
-        cell.accessoryType = [self.selectedRules containsIndex:(NSUInteger)path.row] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+        BOOL selected = [self.selectedRules containsIndex:(NSUInteger)path.row];
+        if (self.historyItem.length) {
+            NSDictionary *record = self.groupHistory[rule[@"id"]];
+            NSDate *last = [NSDate dateWithTimeIntervalSince1970:[record[@"lastActivity"] doubleValue]];
+            BOOL recent = record && [NSDate.date timeIntervalSinceDate:last] < 24 * 60 * 60;
+            NSDateFormatter *format = [NSDateFormatter new];
+            [format setLocalizedDateFormatFromTemplate:recent ? @"Mdjmm" : @"yMdjmm"];
+            BOOL sent = [record[@"submitted"] unsignedIntegerValue] || [record[@"confirmed"] unsignedIntegerValue];
+            NSString *caption = !self.groupHistory ? @"记录暂不可用" : !record ? @"无转发记录" :
+                [NSString stringWithFormat:@"%@\n%@", recent ? (sent ? @"近24小时" : @"近24小时尝试") : @"24小时以前", [format stringFromDate:last]];
+            UILabel *history = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 132, 40)];
+            history.textAlignment = NSTextAlignmentRight;
+            history.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption2];
+            history.numberOfLines = 2;
+            history.textColor = recent ? UIColor.labelColor : UIColor.secondaryLabelColor;
+            history.text = selected ? [@"✓ " stringByAppendingString:caption] : caption;
+            cell.accessoryView = history;
+            cell.accessibilityValue = caption;
+            if (record) cell.detailTextLabel.text = [NSString stringWithFormat:@"提交 %@ · 送达 %@ · 失败 %@ · 未知 %@ / %@ 群",
+                record[@"submitted"], record[@"confirmed"], record[@"failed"], record[@"unknown"], record[@"total"]];
+        } else {
+            cell.accessoryType = selected ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+        }
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     }
     return cell;
@@ -1271,5 +1305,14 @@ UIViewController *SRCreateGroupedTargetPicker(SRStore *store, NSString *account,
     SRTargetPickerScreen *screen = [[SRTargetPickerScreen alloc] initWithStyle:UITableViewStyleInsetGrouped];
     screen.store = store; screen.account = account; screen.verifyAccount = verifyAccount; screen.openGroups = openGroups;
     screen.groupCompletion = completion;
+    return screen;
+}
+
+static UIViewController *SRCreateLibraryGroupedTargetPicker(SRStore *store, NSString *account,
+    BOOL (^verifyAccount)(void), void (^openGroups)(UIViewController *), NSString *item, NSString *version,
+    void (^completion)(NSArray<NSString *> *, NSArray<NSDictionary *> *)) {
+    SRTargetPickerScreen *screen = (SRTargetPickerScreen *)SRCreateGroupedTargetPicker(store, account, verifyAccount, openGroups, completion);
+    screen.historyItem = item;
+    screen.historyVersion = version;
     return screen;
 }

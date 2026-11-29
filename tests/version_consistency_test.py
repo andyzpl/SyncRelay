@@ -59,6 +59,8 @@ class VersionConsistency(unittest.TestCase):
         self.assertIn("<key>Filter</key>", plist)
         self.assertIn("<key>Bundles</key>", plist)
         self.assertIn("com.tencent.xin", plist)
+        self.assertIn("com.tencent.wx", plist)
+        self.assertIn('@"com.tencent.wx"', read("Tweak/SRBootstrap.m"))
 
 
 if __name__ == "__main__":

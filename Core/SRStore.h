@@ -85,6 +85,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (nullable NSArray<NSDictionary *> *)forwardingRecordsForAccount:(NSString *)account
                                                         beforeRun:(nullable NSString *)beforeRun limit:(NSUInteger)limit error:(NSError **)error;
 - (nullable NSDictionary *)forwardingRecordForRun:(NSString *)run account:(NSString *)account error:(NSError **)error;
+/* Latest attempted library batch per frozen saved group, scoped to one version. */
+- (nullable NSDictionary<NSString *, NSDictionary *> *)libraryGroupHistoryForItem:(NSString *)item
+    version:(NSString *)version account:(NSString *)account error:(NSError **)error;
 /* Frozen historical content only, never the entry's currently edited image. */
 - (nullable NSData *)forwardingImageDataForRun:(NSString *)run account:(NSString *)account error:(NSError **)error;
 - (nullable NSArray<NSDictionary *> *)forwardingTargetGroupsForRun:(NSString *)run account:(NSString *)account error:(NSError **)error;

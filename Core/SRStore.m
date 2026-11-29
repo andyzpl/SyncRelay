@@ -1123,6 +1123,49 @@ static NSArray *SRGroupedTargets(NSArray *groups) {
         return [filtered subarrayWithRange:NSMakeRange(offset, MIN(limit, filtered.count - offset))];
     } transaction:NO error:error];
 }
+- (NSDictionary<NSString *, NSDictionary *> *)libraryGroupHistoryForItem:(NSString *)item
+    version:(NSString *)version account:(NSString *)account error:(NSError **)error {
+    return [self perform:^id{
+        SRRequire(account.length && item.length && version.length && [self query:
+            @"SELECT 1 FROM library_versions WHERE account=? AND item_id=? AND id=?"
+            values:@[account, item, version]].count == 1, @"Library version is unavailable for this account");
+        NSMutableDictionary *result = [NSMutableDictionary dictionary];
+        NSArray *runs = [self query:@"SELECT x.id FROM library_tasks t JOIN runs x ON x.id=t.run_id AND x.account=t.account "
+            "WHERE t.account=? AND t.item_id=? AND t.version_id=? AND EXISTS (SELECT 1 FROM deliveries d JOIN attempts a "
+            "ON a.id=d.attempt_id AND a.delivery_id=d.id WHERE d.run_id=x.id) ORDER BY x.started_at DESC,x.rowid DESC"
+            values:@[account, item, version]];
+        for (NSDictionary *run in runs) {
+            NSString *runID = run[@"id"];
+            NSArray *groups = [self forwardingGroupsUnchecked:runID account:account];
+            if ([groups.firstObject[@"legacy"] boolValue]) continue;
+            NSMutableDictionary *byTarget = [NSMutableDictionary dictionary];
+            for (NSDictionary *row in [self query:@"SELECT d.target," SRDeliveryOutcomeSQL " AS state,"
+                "COALESCE(v.submitted_at,a.started_at,0) AS activity FROM deliveries d "
+                "LEFT JOIN submission_receipts v ON v.delivery_id=d.id AND v.attempt_id=d.attempt_id "
+                "LEFT JOIN attempts a ON a.id=d.attempt_id AND a.delivery_id=d.id WHERE d.run_id=?" values:@[runID]])
+                byTarget[row[@"target"]] = row;
+            for (NSDictionary *group in groups) {
+                NSString *key = group[@"id"];
+                NSArray *members = group[@"targets"];
+                NSTimeInterval last = 0;
+                NSUInteger submitted = 0, confirmed = 0, failed = 0, unknown = 0;
+                for (NSDictionary *member in members) {
+                    NSDictionary *row = byTarget[member[@"id"]];
+                    last = MAX(last, [row[@"activity"] doubleValue]);
+                    NSString *state = row[@"state"];
+                    if ([state isEqual:@"confirmed"]) confirmed++;
+                    else if ([state isEqual:@"submitted"]) submitted++;
+                    else if ([state isEqual:@"failed"]) failed++;
+                    else if ([state isEqual:@"uncertain"] || [state isEqual:@"submitting"]) unknown++;
+                }
+                if (last > [result[key][@"lastActivity"] doubleValue])
+                    result[key] = @{@"lastActivity": @(last), @"total": @(members.count), @"submitted": @(submitted),
+                        @"confirmed": @(confirmed), @"failed": @(failed), @"unknown": @(unknown)};
+            }
+        }
+        return [result copy];
+    } transaction:NO error:error];
+}
 #undef SRDeliveryOutcomeSQL
 
 - (NSArray *)exceptionsForRun:(NSString *)run account:(NSString *)account limit:(NSUInteger)limit offset:(NSUInteger)offset error:(NSError **)error {

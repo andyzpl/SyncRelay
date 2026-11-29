@@ -1722,6 +1722,11 @@ typedef NS_ENUM(NSUInteger, SRPanelPage) {
 @property(nonatomic, strong) dispatch_source_t smallGroupTimer;
 @property(nonatomic, copy) NSDictionary *lastSmallGroupState;
 @property(nonatomic) BOOL smallGroupOwnsIdleTimer;
+@property(nonatomic) UIBackgroundTaskIdentifier forwardingBackgroundTask;
+@property(nonatomic, copy, nullable) NSString *forwardingBackgroundRun;
+@property(nonatomic, strong, nullable) NSUUID *forwardingBackgroundToken;
+- (BOOL)forwardingEnvironmentIsAvailable;
+- (void)endForwardingBackgroundTask;
 @property(nonatomic) BOOL smallGroupPreviousIdleTimer;
 @property(nonatomic, strong) SRFloatingProgress *floatingProgress;
 /* UI identity bindings only. Business state is always read back from Core. */
@@ -2009,7 +2014,7 @@ typedef NS_ENUM(NSUInteger, SRPanelPage) {
         SREntry *entry = weakSelf;
         SRPanel *panel = [entry presentedSettingsPanel];
         BOOL panelIdle = ![panel isKindOfClass:SRPanel.class] || (!panel.dirty && !panel.ownsIdleTimer && !panel.textCountdown && !panel.imageCountdown);
-        return entry && !entry.menuCallObservationActive && !entry.sourceTimeProbe.active && panelIdle && UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
+        return entry && !entry.menuCallObservationActive && !entry.sourceTimeProbe.active && panelIdle && [entry forwardingEnvironmentIsAvailable] &&
             ![entry.capture.status[@"state"] isEqual:@"waiting"] && ![entry.sendProbe.diagnostics[@"armed"] boolValue] &&
             ![entry.textSendHost.diagnostics[@"submissionAttempted"] boolValue] && ![entry.imageSendHost.diagnostics[@"attemptConsumed"] boolValue];
     } targetAllowed:^BOOL(NSString *target) {
@@ -2033,10 +2038,30 @@ typedef NS_ENUM(NSUInteger, SRPanelPage) {
     dispatch_source_set_event_handler(self.smallGroupTimer, ^{ [weakSelf updateSmallGroupState]; });
     dispatch_resume(self.smallGroupTimer);
 }
+- (BOOL)forwardingEnvironmentIsAvailable {
+    UIApplication *app = UIApplication.sharedApplication;
+    if (!app.protectedDataAvailable) return NO;
+    if (app.applicationState == UIApplicationStateActive) return YES;
+    return self.forwardingBackgroundTask != UIBackgroundTaskInvalid && self.forwardingBackgroundRun.length &&
+        [self.forwardingBackgroundRun isEqual:self.smallGroupSession.currentRunID] && self.smallGroupSession.needsIdleTimer;
+}
+- (void)endForwardingBackgroundTask {
+    UIBackgroundTaskIdentifier task = self.forwardingBackgroundTask;
+    self.forwardingBackgroundTask = UIBackgroundTaskInvalid;
+    self.forwardingBackgroundRun = nil;
+    self.forwardingBackgroundToken = nil;
+    if (task != UIBackgroundTaskInvalid) [UIApplication.sharedApplication endBackgroundTask:task];
+}
+- (void)stopForwardingForUnavailableProtectedData:(__unused NSNotification *)notification {
+    [self.smallGroupSession becameInactive];
+    [self endForwardingBackgroundTask];
+}
 - (void)updateSmallGroupState {
     [self.sourceTimeProbe tick];
     [self.smallGroupSession tick];
-    BOOL hold = self.smallGroupSession.needsIdleTimer;
+    if (!self.smallGroupSession.needsIdleTimer || (self.forwardingBackgroundRun &&
+        ![self.forwardingBackgroundRun isEqual:self.smallGroupSession.currentRunID])) [self endForwardingBackgroundTask];
+    BOOL hold = self.smallGroupSession.needsIdleTimer && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     if (hold && !self.smallGroupOwnsIdleTimer) {
         self.smallGroupPreviousIdleTimer = UIApplication.sharedApplication.idleTimerDisabled;
         self.smallGroupOwnsIdleTimer = YES; UIApplication.sharedApplication.idleTimerDisabled = YES;
@@ -2442,12 +2467,30 @@ typedef NS_ENUM(NSUInteger, SRPanelPage) {
     else dispatch_async(dispatch_get_main_queue(), ^{ [self install]; [self refreshFloatingProgress]; });
 }
 - (void)becameActive:(NSNotification *)notification {
+    [self endForwardingBackgroundTask];
     [self.sourceTimeProbe noteApplicationActive];
     [self windowChanged:notification];
 }
 - (void)resigningActive:(__unused NSNotification *)notification {
     [self.sourceTimeProbe noteApplicationInactive];
-    [self.smallGroupSession becameInactive]; [self updateSmallGroupState];
+    UIApplication *app = UIApplication.sharedApplication;
+    NSString *run = self.smallGroupSession.currentRunID;
+    if (self.forwardingBackgroundTask == UIBackgroundTaskInvalid && run.length &&
+        self.smallGroupSession.needsIdleTimer && app.protectedDataAvailable) {
+        __weak typeof(self) weakSelf = self;
+        NSUUID *token = [NSUUID UUID];
+        self.forwardingBackgroundTask = [app beginBackgroundTaskWithName:@"SyncRelay current forwarding batch" expirationHandler:^{
+            SREntry *entry = weakSelf;
+            if (entry.forwardingBackgroundToken != token || ![entry.forwardingBackgroundRun isEqual:run]) return;
+            [entry.smallGroupSession becameInactive];
+            [entry endForwardingBackgroundTask];
+        }];
+        if (self.forwardingBackgroundTask != UIBackgroundTaskInvalid) {
+            self.forwardingBackgroundRun = run;
+            self.forwardingBackgroundToken = token;
+        }
+    }
+    if (self.forwardingBackgroundTask == UIBackgroundTaskInvalid) [self.smallGroupSession becameInactive];
     [SRRuntimeLog.shared record:@"inactive" facts:@{}];
     [self.sendProbe cancelForInactivity];
     [self.textSendHost stopObservation];
@@ -2479,6 +2522,7 @@ void SRInstallPanelEntry(SRStore *store) {
     static SREntry *entry;
     if (entry) return;
     entry = [[SREntry alloc] init]; entry.store = store;
+    entry.forwardingBackgroundTask = UIBackgroundTaskInvalid;
     entry.entryPreferences = [[SREntryPreferences alloc] initWithDefaults:NSUserDefaults.standardUserDefaults];
     /* One process-level probe per entry. Construction never scans; both panel
      * paths receive this same instance so the shown and exported result cannot
@@ -2577,5 +2621,7 @@ void SRInstallPanelEntry(SRStore *store) {
     [NSNotificationCenter.defaultCenter addObserver:entry selector:@selector(windowChanged:) name:SREntryPreferencesChangedNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:entry selector:@selector(resigningActive:) name:UIApplicationWillResignActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:entry selector:@selector(enteredBackground:) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:entry selector:@selector(stopForwardingForUnavailableProtectedData:)
+        name:UIApplicationProtectedDataWillBecomeUnavailable object:nil];
     [entry install];
 }

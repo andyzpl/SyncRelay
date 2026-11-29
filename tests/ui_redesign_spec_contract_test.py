@@ -186,7 +186,8 @@ class UIRedesignSpecContracts(unittest.TestCase):
         prompt = detail.split('- (void)promptForward {', 1)[1].split('\n}', 1)[0]
         self.assertIn('![self verified]', prompt)
         self.assertIn('topViewController != self', prompt)
-        self.assertIn('SRCreateGroupedTargetPicker', prompt)
+        self.assertIn('SRCreateLibraryGroupedTargetPicker', prompt)
+        self.assertIn('self.openGroups, self.item, version', prompt)
         self.assertIn('isEqual:version', prompt)
         for forbidden in ('createLibraryTaskForAccount:', 'startLibraryTask:'):
             self.assertNotIn(forbidden, prompt)

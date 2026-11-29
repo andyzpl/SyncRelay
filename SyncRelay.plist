@@ -5,7 +5,7 @@
     <key>Filter</key>
     <dict>
         <key>Bundles</key>
-        <array><string>com.tencent.xin</string></array>
+        <array><string>com.tencent.xin</string><string>com.tencent.wx</string></array>
     </dict>
 </dict>
 </plist>

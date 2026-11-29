@@ -13,7 +13,8 @@ static void SRShowSettings(SRStore *store) {
 
 __attribute__((constructor)) static void SRInitialize(void) {
     @autoreleasepool {
-        if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.tencent.xin"]) return;
+        NSString *bundle = NSBundle.mainBundle.bundleIdentifier;
+        if (![bundle isEqualToString:@"com.tencent.xin"] && ![bundle isEqualToString:@"com.tencent.wx"]) return;
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             @autoreleasepool {
                 NSError *error = nil;
