@@ -43,8 +43,48 @@ static NSUInteger scalar(sqlite3 *database, const char *sql) {
     CHECK(sqlite3_finalize(statement) == SQLITE_OK); return value;
 }
 
+static void testSourceOptionalGrouping(void) {
+    NSMutableDictionary *empty = [SRConfiguration emptyDraft];
+    NSDictionary *before = [SRSourceMessage frozenJSON:empty];
+    CHECK([SRConfiguration validateDraft:empty error:NULL]);
+    NSDictionary *preview = [SRGroupPlanner previewWithRows:groups(37) draft:empty
+        recipe:@[@{@"size": @100, @"count": @1}] error:NULL];
+    CHECK(preview && [empty isEqual:before]);
+    NSDictionary *configured = preview[@"configuration"];
+    CHECK([configured[@"sourceGroup"] count] == 0 && [configured[@"senders"] count] == 0);
+    CHECK([SRConfiguration validateDraft:configured error:NULL] && targetIDs(configured).count == 37);
+    CHECK([[SRConfiguration operationsRequirementsForDraft:configured] isEqual:@[@"source_group", @"source_members"]]);
+    CHECK([[SRGroupPlanner poolSummaryForRows:groups(40) draft:configured][@"unassigned"] isEqual:@3]);
+    NSDictionary *topped = [SRGroupPlanner previewWithRows:groups(100) draft:configured
+        recipe:@[@{@"size": @100, @"count": @0}] error:NULL];
+    CHECK(topped && [topped[@"topUpCount"] isEqual:@63] && targetIDs(topped[@"configuration"]).count == 100);
+    NSDictionary *custom = [SRGroupPlanner previewWithRows:groups(40) draft:configured
+        recipe:@[@{@"size": @100, @"count": @1}] intent:SRGroupingIntentCustom executionLimit:0 error:NULL];
+    CHECK(custom && [custom[@"topUpCount"] isEqual:@0]);
+    CHECK([custom[@"configuration"][@"rules"][0][@"targets"] count] == 37);
+    CHECK([custom[@"configuration"][@"rules"][1][@"origin"] isEqual:@"custom"]);
+    CHECK(custom[@"configuration"][@"rules"][1][@"capacity"] == nil);
+    NSDictionary *pruned = [SRGroupPlanner configurationBySettingExcludedGroups:@[group(0)] inDraft:configured error:NULL];
+    CHECK(pruned && targetIDs(pruned).count == 36 && ![targetIDs(pruned) containsObject:group(0)[@"id"]]);
+    NSDictionary *excludedPreview = [SRGroupPlanner previewWithRows:groups(40) draft:pruned
+        recipe:@[@{@"size": @100, @"count": @0}] error:NULL];
+    CHECK(excludedPreview && targetIDs(excludedPreview[@"configuration"]).count == 39);
+    CHECK(![targetIDs(excludedPreview[@"configuration"]) containsObject:group(0)[@"id"]]);
+    NSDictionary *sourced = [SRGroupPlanner configurationBySettingSourceGroup:group(1) inDraft:configured error:NULL];
+    CHECK(sourced && targetIDs(sourced).count == 36);
+    CHECK([[SRConfiguration operationsRequirementsForDraft:sourced] isEqual:@[@"source_members"]]);
+    NSMutableDictionary *ready = [sourced mutableCopy];
+    ready[@"senders"] = @[@{@"id": @"wxid_a", @"name": @"Member"}];
+    CHECK([SRConfiguration operationsRequirementsForDraft:ready].count == 0);
+    NSMutableDictionary *invalid = [configured mutableCopy]; invalid[@"senders"] = ready[@"senders"];
+    CHECK(![SRConfiguration validateDraft:invalid error:NULL]);
+    invalid = [configured mutableCopy]; invalid[@"sourceGroup"] = @{@"id": @"invalid", @"name": @"Invalid"};
+    CHECK(![SRConfiguration validateDraft:invalid error:NULL]);
+}
+
 int main(void) {
     @autoreleasepool {
+        testSourceOptionalGrouping();
         NSMutableDictionary *poolDraft = draft();
         poolDraft[@"rules"] = @[@{@"id": @"rule", @"name": @"Group", @"targets": @[group(0), group(9)]}];
         poolDraft[@"excludedGroups"] = @[group(1), group(8)];
@@ -210,7 +250,7 @@ int main(void) {
         }
         CHECK(![SRGroupPlanner previewWithRows:@[@{@"id": @"wxid_person", @"name": @"Not a group"}]
             draft:original recipe:recipe error:NULL]);
-        CHECK(![SRGroupPlanner previewWithRows:pool draft:[SRConfiguration emptyDraft] recipe:recipe error:NULL]);
+        CHECK([SRGroupPlanner previewWithRows:pool draft:[SRConfiguration emptyDraft] recipe:recipe error:NULL]);
         NSDictionary *zeroFirst = [SRGroupPlanner previewWithRows:groups(250) draft:draft()
             recipe:@[@{@"size": @100, @"count": @0}, @{@"size": @200, @"count": @2}] error:NULL];
         CHECK([zeroFirst[@"generatedRuleCount"] isEqual:@2] && [zeroFirst[@"partialRuleCount"] isEqual:@1]);

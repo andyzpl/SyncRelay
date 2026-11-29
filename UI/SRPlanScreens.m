@@ -209,35 +209,34 @@ UIViewController *SRCreateRunResultRecord(SRStore *store, NSString *account, BOO
         NSError *error = nil;
         self.configuration = [self.store configurationForAccount:self.account error:&error];
         if (!self.configuration) self.problem = @"设置暂时无法读取，可到设置查看诊断";
-        else if (![self.configuration[@"sourceGroup"][@"id"] length]) self.hintDestination = 0;
         else if (![self.configuration[@"rules"] count]) self.hintDestination = 2;
     }
     [self.tableView reloadData];
 }
 - (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return self.hintDestination >= 0 ? 2 : 1; }
 - (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return self.hintDestination >= 0 && section == 0 ? 1 : 5;
+    return self.hintDestination >= 0 && section == 0 ? 1 : 6;
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
     SRHomeNavigationCell *cell = [tableView dequeueReusableCellWithIdentifier:@"navigation-home"] ?:
         [[SRHomeNavigationCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"navigation-home"];
     if (self.hintDestination >= 0 && path.section == 0) {
-        [cell configureTitle:self.hintDestination == 0 ? @"先设置母群" : @"去群分组" summary:nil
+        [cell configureTitle:@"去群分组" summary:nil
             symbol:@"info.circle" first:YES last:YES hint:YES];
         cell.accessibilityIdentifier = @"SyncRelay.HomeHint"; return cell;
     }
-    NSString *title = @[@"群同步", @"消息库转发", @"群分组", @"转发记录", @"设置"][path.row];
-    NSArray *summaries = @[@"母群与消息来源 · 未设置", @"选择消息并转发", @"目标分组与排除群 · 未配置", @"查看历次转发与送达情况", @"节奏、显示与诊断"];
+    NSString *title = @[@"进行中的任务", @"消息库转发", @"群同步", @"群分组", @"转发记录", @"设置"][path.row];
+    NSArray *summaries = @[@"查看当前任务与执行进度", @"选择消息并转发", @"母群与消息来源 · 未设置", @"目标分组与排除群 · 未配置", @"查看历次转发与送达情况", @"节奏、显示与诊断"];
     NSString *summary = summaries[path.row];
-    if (self.problem && (path.row == 0 || path.row == 2)) summary = self.problem;
-    else if (path.row == 0 && [self.configuration[@"sourceGroup"][@"name"] length])
+    if (self.problem && (path.row == 2 || path.row == 3)) summary = self.problem;
+    else if (path.row == 2 && [self.configuration[@"sourceGroup"][@"name"] length])
         summary = [NSString stringWithFormat:@"母群与消息来源 · %@", self.configuration[@"sourceGroup"][@"name"]];
-    else if (path.row == 2 && [self.configuration[@"rules"] count])
+    else if (path.row == 3 && [self.configuration[@"rules"] count])
         summary = [NSString stringWithFormat:@"目标分组与排除群 · %lu 个分组", (unsigned long)[self.configuration[@"rules"] count]];
     [cell configureTitle:title summary:summary
-        symbol:@[@"arrow.triangle.2.circlepath", @"paperplane", @"person.2", @"clock.arrow.circlepath", @"gearshape"][path.row]
-        first:path.row == 0 last:path.row == 4 hint:NO];
-    cell.accessibilityIdentifier = @[@"SyncRelay.HomeSource", @"SyncRelay.HomeLibrary", @"SyncRelay.HomeGroups", @"SyncRelay.HomeForwardingRecords", @"SyncRelay.HomeSettings"][path.row];
+        symbol:@[@"list.bullet", @"paperplane", @"arrow.triangle.2.circlepath", @"person.2", @"clock.arrow.circlepath", @"gearshape"][path.row]
+        first:path.row == 0 last:path.row == 5 hint:NO];
+    cell.accessibilityIdentifier = @[@"SyncRelay.HomeActiveTasks", @"SyncRelay.HomeLibrary", @"SyncRelay.HomeSource", @"SyncRelay.HomeGroups", @"SyncRelay.HomeForwardingRecords", @"SyncRelay.HomeSettings"][path.row];
     return cell;
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
@@ -245,8 +244,8 @@ UIViewController *SRCreateRunResultRecord(SRStore *store, NSString *account, BOO
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive || ![self verified]) { [self reload]; return; }
     if (self.navigationController.topViewController != self || self.navigationController.transitionCoordinator) return;
     NSUInteger destination = self.hintDestination >= 0 && path.section == 0 ? (NSUInteger)self.hintDestination :
-        (NSUInteger[]){0, 1, 2, SRHomeForwardingRecords, 3}[path.row];
-    if (destination <= SRHomeForwardingRecords && self.openDestination) self.openDestination(destination);
+        (NSUInteger[]){SRHomeActiveTasks, 1, 0, 2, SRHomeForwardingRecords, 3}[path.row];
+    if (destination <= SRHomeActiveTasks && self.openDestination) self.openDestination(destination);
 }
 - (void)close {
     UINavigationController *navigation = self.navigationController;
@@ -259,6 +258,63 @@ UIViewController *SRCreateNavigationHome(SRStore *store, NSString *account, BOOL
     SRNavigationHomeScreen *screen = [[SRNavigationHomeScreen alloc] initWithStyle:UITableViewStyleGrouped];
     screen.store = store; screen.account = account; screen.verifyAccount = verifyAccount; screen.openDestination = openDestination;
     screen.hintDestination = -1; return screen;
+}
+
+@interface SRActiveTasksScreen : UITableViewController
+@property(nonatomic, strong) SRStore *store;
+@property(nonatomic, strong) SRSmallGroupSession *execution;
+@property(nonatomic, copy) NSString *account;
+@property(nonatomic, copy) BOOL (^verifyAccount)(void);
+@property(nonatomic, copy) NSArray *runs;
+@property(nonatomic, copy) NSString *problem;
+@end
+@implementation SRActiveTasksScreen
+- (BOOL)verified {
+    @try { return self.verifyAccount && self.verifyAccount(); }
+    @catch (__unused id exception) { return NO; }
+}
+- (void)viewDidLoad {
+    [super viewDidLoad]; SRStyleSettingsTable(self); self.title = @"进行中的任务";
+    for (NSString *name in @[SRRelayStateChangedNotification, @"andyz.syncrelay.smallGroupChanged", UIApplicationDidBecomeActiveNotification])
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(reload) name:name object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(hideContent) name:UIApplicationWillResignActiveNotification object:nil];
+}
+- (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; }
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self reload]; }
+- (void)hideContent { self.runs = @[]; self.problem = @"返回前台后重新核对账号"; [self.tableView reloadData]; }
+- (void)reload {
+    self.runs = @[]; self.problem = nil;
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive || ![self verified]) { [self hideContent]; return; }
+    NSError *error = nil;
+    self.runs = [self.store activeRunsForAccount:self.account error:&error];
+    if (!self.runs) self.problem = error.localizedDescription ?: @"任务暂时不可读取";
+    [self.tableView reloadData];
+}
+- (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(__unused NSInteger)section { return MAX((NSUInteger)1, self.runs.count); }
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"active-run"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"active-run"];
+    SRStyleSettingsCell(cell); cell.textLabel.numberOfLines = 0; cell.detailTextLabel.numberOfLines = 0;
+    cell.accessoryType = UITableViewCellAccessoryNone; cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    if (!self.runs.count) { cell.textLabel.text = self.problem ?: @"暂无进行中的任务"; cell.detailTextLabel.text = nil; return cell; }
+    NSDictionary *run = self.runs[path.row], *summary = [SRRunProjection runSummary:run];
+    NSString *mode = [run[@"sourceKind"] isEqual:@"message_library"] ? @"消息库转发" : @"群同步";
+    cell.textLabel.text = [NSString stringWithFormat:@"%@ · %@", mode, run[@"ruleName"] ?: @"任务"];
+    cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · 已处理 %@/%@", summary[@"phaseText"], summary[@"processed"], summary[@"total"]];
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator; cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    return cell;
+}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
+    [tableView deselectRowAtIndexPath:path animated:YES];
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive || ![self verified] || path.row >= (NSInteger)self.runs.count) { [self reload]; return; }
+    if (self.navigationController.topViewController != self || self.navigationController.transitionCoordinator) return;
+    NSDictionary *run = self.runs[path.row];
+    [self.navigationController pushViewController:SRCreateRunDetail(self.store, self.execution, self.account, self.verifyAccount, run[@"planID"], run[@"ruleID"], run[@"id"]) animated:YES];
+}
+@end
+UIViewController *SRCreateActiveTasks(SRStore *store, SRSmallGroupSession *execution, NSString *account, BOOL (^verifyAccount)(void)) {
+    SRActiveTasksScreen *screen = [[SRActiveTasksScreen alloc] initWithStyle:UITableViewStyleGrouped];
+    screen.store = store; screen.execution = execution; screen.account = account; screen.verifyAccount = verifyAccount;
+    return screen;
 }
 
 static NSString *SRForwardingExcerpt(NSDictionary *record) {
@@ -1785,6 +1841,8 @@ static NSInteger SRHomeModelSection(NSInteger section) { return section < 2 ? 1 
 @property(nonatomic, copy, nullable) NSDictionary *problem;
 @property(nonatomic) BOOL accountInvalid;
 @property(nonatomic) BOOL replaced;
+@property(nonatomic, strong) UIProgressView *progressView;
+@property(nonatomic, strong) UILabel *modeLabel;
 @end
 
 @implementation SRRunDetailScreen
@@ -1792,6 +1850,19 @@ static NSInteger SRHomeModelSection(NSInteger section) { return section < 2 ? 1 
     [super viewDidLoad];
     self.title = @"执行详情";
     SRStyleSettingsTable(self);
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 76)];
+    self.modeLabel = [[UILabel alloc] init]; self.modeLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+    self.progressView = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
+    self.modeLabel.translatesAutoresizingMaskIntoConstraints = NO; self.progressView.translatesAutoresizingMaskIntoConstraints = NO;
+    [header addSubview:self.modeLabel]; [header addSubview:self.progressView];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.modeLabel.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:20],
+        [self.modeLabel.topAnchor constraintEqualToAnchor:header.topAnchor constant:12],
+        [self.modeLabel.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-20],
+        [self.progressView.leadingAnchor constraintEqualToAnchor:self.modeLabel.leadingAnchor],
+        [self.progressView.trailingAnchor constraintEqualToAnchor:self.modeLabel.trailingAnchor],
+        [self.progressView.topAnchor constraintEqualToAnchor:self.modeLabel.bottomAnchor constant:14]]];
+    self.tableView.tableHeaderView = header;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(stateChanged:)
         name:SRRelayStateChangedNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(stateChanged:)
@@ -1807,6 +1878,7 @@ static NSInteger SRHomeModelSection(NSInteger section) { return section < 2 ? 1 
 - (void)hideContent {
     self.envelope = nil; self.card = nil; self.summary = nil; self.actionRows = @[];
     self.targetIdentifiers = @[]; self.accountInvalid = YES;
+    self.modeLabel.text = nil; self.progressView.progress = 0;
     [self.tableView reloadData];
 }
 - (BOOL)verified {
@@ -1816,6 +1888,7 @@ static NSInteger SRHomeModelSection(NSInteger section) { return section < 2 ? 1 
 - (void)reload {
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) { [self hideContent]; return; }
     self.card = nil; self.summary = nil; self.actionRows = @[]; self.problem = nil;
+    self.modeLabel.text = nil; self.progressView.progress = 0;
     self.envelope = nil;
     self.targetIdentifiers = @[]; self.replaced = NO;
     self.accountInvalid = ![self verified];
@@ -1827,6 +1900,7 @@ static NSInteger SRHomeModelSection(NSInteger section) { return section < 2 ? 1 
         [self.tableView reloadData]; return;
     }
     self.envelope = SRDictionary(plan[@"snapshot"]);
+    self.modeLabel.text = [self.envelope[@"sourceKind"] isEqual:@"message_library"] ? @"消息库转发" : @"群同步";
     NSArray *cards = [self.store ruleCardsForPlan:self.planID account:self.account error:&error];
     if (!cards) {
         self.problem = @{@"title": @"读取失败", @"message": error.localizedDescription ?: @"无法读取该分组的状态。"};
@@ -1849,6 +1923,8 @@ static NSInteger SRHomeModelSection(NSInteger section) { return section < 2 ? 1 
     // A stale page must not present the other run's numbers as its own.
     self.summary = (run && !self.replaced) ? [SRRunProjection runSummary:run] : nil;
     self.title = self.summary ? @"执行进度" : @"转发核对";
+    double total = [self.summary[@"total"] doubleValue], processed = [self.summary[@"processed"] doubleValue];
+    self.progressView.progress = total > 0 ? (float)MIN(1.0, MAX(0.0, processed / total)) : 0;
     self.targetIdentifiers = [self loadTargetIdentifiers];
     [self buildActions];
     [self.tableView reloadData];
@@ -1908,8 +1984,7 @@ static NSInteger SRHomeModelSection(NSInteger section) { return section < 2 ? 1 
             [actions addObject:@{@"kind": @"resume", @"title": @"继续未发（只发未尝试项）", @"runID": runID, @"enabled": @YES}];
         if ([phase isEqual:SRRunPhaseSettling])
             [actions addObject:@{@"title": @"收尾中 · 等待在途结果，暂不能继续或暂停", @"enabled": @NO}];
-        [actions addObject:@{@"kind": @"cancel", @"title": @"取消本组剩余发送", @"runID": runID, @"destructive": @YES, @"enabled": @YES}];
-        [actions addObject:@{@"kind": @"end", @"title": @"结束这次执行（不重发）", @"runID": runID, @"destructive": @YES, @"enabled": @YES}];
+        [actions addObject:@{@"kind": @"cancel", @"title": @"结束当前任务", @"runID": runID, @"destructive": @YES, @"enabled": @YES}];
     }
     [actions addObject:@{@"kind": @"exceptions", @"title": @"查看异常与未发项", @"runID": runID, @"enabled": @YES}];
     [actions addObjectsFromArray:[self historyActions]];
@@ -2244,12 +2319,12 @@ static NSInteger SRHomeModelSection(NSInteger section) { return section < 2 ? 1 
 - (void)cancelPressed:(NSString *)runID {
     if (![self revalidateRun:runID]) return;
     NSString *account = [self.account copy];
-    UIAlertController *confirm = [UIAlertController alertControllerWithTitle:@"取消本组剩余发送？"
-        message:@"尚未发送的目标将取消；已提交的消息无法撤回，在途消息仍可能发送完成。其他分组不会自动开始。"
+    UIAlertController *confirm = [UIAlertController alertControllerWithTitle:@"结束当前任务？"
+        message:@"尚未发送的目标将取消；不会撤回已提交的消息，将等待在途消息收尾。其他分组不会自动开始。"
         preferredStyle:UIAlertControllerStyleAlert];
     [confirm addAction:[UIAlertAction actionWithTitle:@"继续发送" style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf = self;
-    [confirm addAction:[UIAlertAction actionWithTitle:@"取消本组" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
+    [confirm addAction:[UIAlertAction actionWithTitle:@"结束任务" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
         [weakSelf cancelConfirmedRun:runID account:account];
     }]];
     SRScreenPresent(self, confirm);

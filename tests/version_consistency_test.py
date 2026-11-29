@@ -54,11 +54,13 @@ class VersionConsistency(unittest.TestCase):
         self.assertEqual(sorted(set(writes)), ["Core/SRBuildRevision.h"],
                          "CI may only generate the revision header")
 
-    def test_manifest_filters_the_wechat_bundle(self):
+    def test_manifest_uses_host_class_without_bundle_whitelist(self):
         plist = read("SyncRelay.plist")
         self.assertIn("<key>Filter</key>", plist)
-        self.assertIn("<key>Bundles</key>", plist)
-        self.assertIn("com.tencent.xin", plist)
+        self.assertIn("<key>Classes</key>", plist)
+        self.assertNotIn("<key>Bundles</key>", plist)
+        self.assertIn("MMServiceCenter", plist)
+        self.assertNotIn("com.tencent.", plist)
 
 
 if __name__ == "__main__":

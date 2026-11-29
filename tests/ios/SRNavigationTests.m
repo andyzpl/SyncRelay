@@ -479,8 +479,8 @@ static void SRRunHomeCloseTests(UIWindow *window) {
     assert(host.presentedViewController == navigation);
     SRAssertHomeClose(navigation, home);
     UITableView *homeTable = ((UITableViewController *)home).tableView;
-    assert(homeTable.numberOfSections == 1 && [homeTable numberOfRowsInSection:0] == 5);
-    NSIndexPath *records = [NSIndexPath indexPathForRow:3 inSection:0];
+    assert(homeTable.numberOfSections == 1 && [homeTable numberOfRowsInSection:0] == 6);
+    NSIndexPath *records = [NSIndexPath indexPathForRow:4 inSection:0];
     UITableViewCell *entry = [homeTable.dataSource tableView:homeTable cellForRowAtIndexPath:records];
     assert([entry.accessibilityIdentifier isEqual:@"SyncRelay.HomeForwardingRecords"]);
 

@@ -955,6 +955,22 @@ static NSArray *SRImagePayloadKeys(void) {
         return cards;
     } transaction:NO error:error];
 }
+- (NSArray<NSDictionary *> *)activeRunsForAccount:(NSString *)account error:(NSError **)error {
+    return [self perform:^id{
+        SRRequire(account.length, @"Account is required");
+        NSMutableArray *cards = [NSMutableArray array];
+        NSArray *rows = [self query:@"SELECT x.*,r.plan_id AS planID,r.id AS ruleID,r.name AS ruleName,"
+            "COALESCE(s.source_kind,'group_sync') AS sourceKind FROM runs x "
+            "JOIN rules r ON r.id=x.rule_id JOIN plans p ON p.id=r.plan_id AND p.account=x.account "
+            "LEFT JOIN plan_sources s ON s.plan_id=p.id AND s.account=p.account "
+            "WHERE x.account=? AND (x.state IN ('running','paused','awaiting_resume') OR "
+            "EXISTS(SELECT 1 FROM deliveries d WHERE d.run_id=x.id AND d.state='submitting')) "
+            "ORDER BY x.started_at DESC,x.rowid DESC" values:@[account]];
+        for (NSDictionary *row in rows) [cards addObject:[self runCard:row]];
+        return cards;
+    } transaction:NO error:error];
+}
+
 - (NSArray *)historyForRule:(NSString *)rule account:(NSString *)account limit:(NSUInteger)limit offset:(NSUInteger)offset error:(NSError **)error {
     return [self perform:^id{
         SRRequire(account.length && rule.length && limit > 0 && limit <= 100 && offset <= NSIntegerMax, @"Invalid account or page range");
@@ -1703,6 +1719,17 @@ static BOOL SRSameOptionalValue(id left, id right) {
             snapshot:source targets:targets minimum:[rule[@"minimum"] doubleValue]
             maximum:[rule[@"maximum"] doubleValue] confirmation:confirmationID origin:task];
     } transaction:YES error:error];
+}
+
+- (NSDictionary *)libraryItemSendStats:(NSString *)item account:(NSString *)account error:(NSError **)error {
+    return [self perform:^id{
+        SRRequire(item.length && account.length && [self query:@"SELECT id FROM library_items WHERE id=? AND account=?" values:@[item, account]].count, @"Item is unavailable for this account");
+        NSDictionary *activity = [self query:@"SELECT MAX(x.started_at) AS lastActivityAt FROM library_tasks t JOIN runs x ON x.id=t.run_id AND x.account=t.account AND x.rule_id=t.rule_id WHERE t.item_id=? AND t.account=?" values:@[item, account]].firstObject;
+        NSMutableDictionary *stats = [@{@"lastActivityAt": activity[@"lastActivityAt"] ?: (id)NSNull.null, @"submitted": @0, @"confirmed": @0, @"failed": @0, @"uncertain": @0} mutableCopy];
+        NSArray *counts = [self query:@"SELECT " SRDeliveryOutcomeSQL " AS state,COUNT(*) AS count FROM library_tasks t JOIN runs x ON x.id=t.run_id AND x.account=t.account AND x.rule_id=t.rule_id JOIN deliveries d ON d.run_id=x.id LEFT JOIN submission_receipts v ON v.delivery_id=d.id AND v.attempt_id=d.attempt_id WHERE t.item_id=? AND t.account=? GROUP BY " SRDeliveryOutcomeSQL values:@[item, account]];
+        for (NSDictionary *row in counts) if (stats[row[@"state"]]) stats[row[@"state"]] = row[@"count"];
+        return stats;
+    } transaction:NO error:error];
 }
 
 - (NSArray<NSDictionary *> *)libraryTasksForItem:(NSString *)item account:(NSString *)account

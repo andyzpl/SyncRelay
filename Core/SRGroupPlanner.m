@@ -111,8 +111,8 @@ static NSArray *SRRefreshGeneratedRangeNames(NSArray *rules) {
                   executionLimit:(NSUInteger)executionLimit error:(NSError **)error {
     @try {
         NSDictionary *snapshot = [SRSourceMessage frozenJSON:draft];
-        if (![SRConfiguration validateDraft:snapshot error:NULL] || ![snapshot[@"sourceGroup"] count])
-            @throw @"Select a valid source group before generating rules";
+        if (![SRConfiguration validateDraft:snapshot error:NULL])
+            @throw @"A valid draft is required before generating rules";
         if (![rows isKindOfClass:NSArray.class] || ![recipe isKindOfClass:NSArray.class] || !recipe.count)
             @throw @"A group list and a non-empty batch recipe are required";
         NSUInteger requested = 0, requestedRules = 0;
@@ -127,7 +127,9 @@ static NSArray *SRRefreshGeneratedRangeNames(NSArray *rules) {
         // A zero-count recipe is allowed: it means "top up only, create nothing".
         // Whether there is any work at all is decided after the top-up pass.
         for (id row in rows) if (!SRGroupRow(row)) @throw @"The group list contains an invalid stable group ID or name";
-        NSMutableSet *excluded = [NSMutableSet setWithObject:snapshot[@"sourceGroup"][@"id"]];
+        NSMutableSet *excluded = [NSMutableSet set];
+        NSString *sourceID = snapshot[@"sourceGroup"][@"id"];
+        if (sourceID.length) [excluded addObject:sourceID];
         for (NSDictionary *row in snapshot[@"excludedGroups"]) [excluded addObject:row[@"id"]];
         for (NSDictionary *rule in snapshot[@"rules"]) [excluded addObjectsFromArray:[rule[@"targets"] valueForKey:@"id"]];
         SRSelection *selection = [[SRSelection alloc] initWithRows:rows excludedIDs:excluded selectedIDs:NSSet.set];

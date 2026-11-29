@@ -15,24 +15,25 @@ HOME = SCREENS.split('@implementation SRNavigationHomeScreen', 1)[1].split('@end
 
 class UIRedesignSpecContracts(unittest.TestCase):
     def test_home_keeps_five_peer_destinations_with_records_before_settings(self):
-        self.assertIn('@[@"群同步", @"消息库转发", @"群分组", @"转发记录", @"设置"][path.row]', HOME)
-        self.assertIn('section == 0 ? 1 : 5', HOME)
+        self.assertIn('@[@"进行中的任务", @"消息库转发", @"群同步", @"群分组", @"转发记录", @"设置"][path.row]', HOME)
+        self.assertIn('section == 0 ? 1 : 6', HOME)
         self.assertNotIn('recordsSection', HOME)
-        self.assertIn('{0, 1, 2, SRHomeForwardingRecords, 3}[path.row]', HOME)
+        self.assertIn('{SRHomeActiveTasks, 1, 0, 2, SRHomeForwardingRecords, 3}[path.row]', HOME)
         self.assertIn('constraintGreaterThanOrEqualToConstant:74', SCREENS)
         for forbidden in ('runSummary:', 'confirmForCurrentAccount:', 'armForAccount:', 'startRule:', 'UISwitch'):
             self.assertNotIn(forbidden, HOME)
 
     def test_missing_source_hint_is_not_a_library_gate(self):
         tap = HOME.split('didSelectRowAtIndexPath:', 1)[1].split('- (void)close', 1)[0]
-        self.assertIn('destination <= SRHomeForwardingRecords && self.openDestination', tap)
+        self.assertIn('destination <= SRHomeActiveTasks && self.openDestination', tap)
         self.assertNotIn('sourceGroup', tap)
         self.assertNotIn('self.problem', tap)
-        self.assertIn('else if (![self.configuration[@"sourceGroup"][@"id"] length]) self.hintDestination = 0', HOME)
+        self.assertNotIn('@"先设置母群"', HOME)
+        self.assertIn('else if (![self.configuration[@"rules"] count]) self.hintDestination = 2', HOME)
 
     def test_read_failure_is_not_rendered_as_zero_groups(self):
         self.assertIn('if (!self.configuration) self.problem =', HOME)
-        self.assertIn('if (self.problem && (path.row == 0 || path.row == 2))', HOME)
+        self.assertIn('if (self.problem && (path.row == 2 || path.row == 3))', HOME)
         self.assertIn('self.configuration = nil;', HOME)
         self.assertIn('UIApplicationWillResignActiveNotification', HOME)
 
@@ -90,7 +91,7 @@ class UIRedesignSpecContracts(unittest.TestCase):
 
     def test_idle_uses_sync_pill_without_execution_controls(self):
         idle = CAPSULE.split('if (idle) {', 1)[1].split('return;', 1)[0]
-        self.assertIn('self.countLabel.text = @"同步"', idle)
+        self.assertIn('self.countLabel.text = @"SyncRelay"', idle)
         self.assertIn('self.actionButton.hidden = YES', idle)
         self.assertNotIn('self.action()', idle)
         self.assertNotIn('self.countLabel.text = @"S"', CAPSULE)
@@ -186,7 +187,7 @@ class UIRedesignSpecContracts(unittest.TestCase):
         prompt = detail.split('- (void)promptForward {', 1)[1].split('\n}', 1)[0]
         self.assertIn('![self verified]', prompt)
         self.assertIn('topViewController != self', prompt)
-        self.assertIn('SRCreateGroupedTargetPicker', prompt)
+        self.assertIn('SRCreateItemTargetPicker(self.store, self.account, self.item', prompt)
         self.assertIn('isEqual:version', prompt)
         for forbidden in ('createLibraryTaskForAccount:', 'startLibraryTask:'):
             self.assertNotIn(forbidden, prompt)

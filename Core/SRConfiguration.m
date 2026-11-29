@@ -50,7 +50,7 @@
             ![rules isKindOfClass:NSArray.class] || ![source isKindOfClass:NSDictionary.class]) @throw @"shape";
         for (id type in types) if (![@[@"text", @"image"] containsObject:type]) @throw @"type";
         if (source.count && ![self row:source group:YES]) @throw @"source";
-        if (!source.count && (senders.count || rules.count)) @throw @"source required";
+        if (!source.count && senders.count) @throw @"source required";
         NSMutableSet *senderIDs = [NSMutableSet set];
         for (id row in senders) {
             if (![self row:row group:NO] || [senderIDs containsObject:row[@"id"]]) @throw @"sender";

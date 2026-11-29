@@ -10,6 +10,10 @@
 #import <ImageIO/ImageIO.h>
 #import "SRLocalImagePreviews.h"
 
+static UIViewController *SRCreateItemTargetPicker(SRStore *store, NSString *account, NSString *itemID,
+    BOOL (^verifyAccount)(void), void (^openGroups)(UIViewController *source),
+    void (^completion)(NSArray<NSString *> *, NSArray<NSDictionary *> *));
+
 /* A page-local, memory-only cache. Work is serial and downsampled off the UI
  * thread; invalidation rejects in-flight results as well as queued reads. */
 @interface SRLocalImagePreviews ()
@@ -459,7 +463,7 @@ static NSString *SRLibraryVersionBody(NSDictionary *version) {
     NSString *version = [self.entry[@"current_version_id"] copy];
     if (!version.length) return;
     __weak typeof(self) weakSelf = self;
-    UIViewController *picker = SRCreateGroupedTargetPicker(self.store, self.account, self.verifyAccount, self.openGroups, ^(NSArray<NSString *> *targets, NSArray<NSDictionary *> *groups) {
+    UIViewController *picker = SRCreateItemTargetPicker(self.store, self.account, self.item, self.verifyAccount, self.openGroups, ^(NSArray<NSString *> *targets, NSArray<NSDictionary *> *groups) {
         SRLibraryItemScreen *detail = weakSelf;
         if (!detail || detail.navigationController.topViewController != detail || ![detail canChooseTargets] || ![detail verified]) return;
         if (![detail.entry[@"current_version_id"] isEqual:version]) {
@@ -1074,6 +1078,8 @@ static NSString *SRLibraryVersionBody(NSDictionary *version) {
 /* ------------------------------------------------------------------------ */
 
 @interface SRTargetPickerScreen : UITableViewController
+@property(nonatomic, copy, nullable) NSString *itemID;
+@property(nonatomic, copy, nullable) NSString *itemRecency;
 @property(nonatomic, strong) SRStore *store;
 @property(nonatomic, copy) NSString *account;
 @property(nonatomic, copy) BOOL (^verifyAccount)(void);
@@ -1111,6 +1117,7 @@ static NSString *SRLibraryVersionBody(NSDictionary *version) {
 }
 - (void)resigningActive:(__unused NSNotification *)notification {
     self.rules = @[];
+    self.itemRecency = nil;
     self.problem = @"返回前台后重新核对";
     [self.selectedRules removeAllIndexes];
     [self updateSelection];
@@ -1123,9 +1130,24 @@ static NSString *SRLibraryVersionBody(NSDictionary *version) {
     id rules = configuration[@"rules"];
     return [rules isKindOfClass:NSArray.class] ? rules : nil;
 }
+- (void)reloadItemRecency {
+    self.itemRecency = nil;
+    if (!self.itemID.length || ![self verified]) return;
+    NSDictionary *stats = [self.store libraryItemSendStats:self.itemID account:self.account error:NULL];
+    if (!stats) { self.itemRecency = @"发送统计读取失败"; return; }
+    id activity = stats[@"lastActivityAt"];
+    NSTimeInterval last = [activity isKindOfClass:NSNumber.class] ? [activity doubleValue] : 0;
+    NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+    NSString *recency = last > now ? @"时间待核对" : (last > 0 ?
+        (now - last <= 24 * 60 * 60 ? @"24小时内" : @"24小时以前") : @"无记录");
+    self.itemRecency = [NSString stringWithFormat:@"当前消息全部任务（非所选分组统计）\n最近任务：%@ · 已提交 %@ / 已确认送达 %@ / 失败 %@ / 未知 %@",
+        recency, stats[@"submitted"] ?: @0, stats[@"confirmed"] ?: @0,
+        stats[@"failed"] ?: @0, stats[@"uncertain"] ?: @0];
+}
 - (void)reloadGroups {
     [self.selectedRules removeAllIndexes];
     BOOL verified = [self verified];
+    [self reloadItemRecency];
     self.rules = verified ? [self readGroups] : nil;
     self.problem = !verified ? @"账号无法核对，请返回后重新打开" :
         (self.rules ? nil : @"暂时无法读取目标分组，请返回后重试");
@@ -1141,8 +1163,10 @@ static NSString *SRLibraryVersionBody(NSDictionary *version) {
     return @"目标分组";
 }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForFooterInSection:(__unused NSInteger)section {
-    if (self.problem || !self.rules.count) return nil;
-    return [NSString stringWithFormat:@"最多可选 %lu 个群，超过 100 个会有风控风险。", (unsigned long)self.store.forwardingTargetLimit];
+    if (self.problem) return nil;
+    NSString *limit = self.rules.count ? [NSString stringWithFormat:@"最多可选 %lu 个群，超过 100 个会有风控风险。", (unsigned long)self.store.forwardingTargetLimit] : nil;
+    if (!self.itemRecency.length) return limit;
+    return limit ? [NSString stringWithFormat:@"%@\n%@", self.itemRecency, limit] : self.itemRecency;
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"picker"] ?:
@@ -1263,6 +1287,14 @@ UIViewController *SRCreateMediaResources(SRStore *store, NSString *account, BOOL
     SRMediaResourcesScreen *screen = [[SRMediaResourcesScreen alloc] initWithStyle:UITableViewStyleInsetGrouped];
     screen.store = store; screen.account = account; screen.verifyAccount = verifyAccount;
     screen.resources = @[];
+    return screen;
+}
+
+static UIViewController *SRCreateItemTargetPicker(SRStore *store, NSString *account, NSString *itemID,
+    BOOL (^verifyAccount)(void), void (^openGroups)(UIViewController *source),
+    void (^completion)(NSArray<NSString *> *, NSArray<NSDictionary *> *)) {
+    SRTargetPickerScreen *screen = (SRTargetPickerScreen *)SRCreateGroupedTargetPicker(store, account, verifyAccount, openGroups, completion);
+    screen.itemID = itemID;
     return screen;
 }
 

@@ -58,7 +58,14 @@ int main(void) {
         CHECK(![store historyForRule:first account:@"other" limit:50 offset:0 error:NULL]);
         CHECK(![store historyForRule:first account:@"account" limit:101 offset:0 error:NULL]);
         CHECK([store historyForRule:first account:@"account" limit:50 offset:0 error:NULL].count == 0);
+        CHECK([store activeRunsForAccount:@"account" error:NULL].count == 0);
+        CHECK(![store activeRunsForAccount:@"" error:NULL]);
         NSString *run = [store startRule:first replay:NO error:NULL]; CHECK(run);
+        NSArray *active = [store activeRunsForAccount:@"account" error:NULL];
+        CHECK(active.count == 1 && [active[0][@"id"] isEqual:run]);
+        CHECK([active[0][@"planID"] isEqual:plan] && [active[0][@"ruleID"] isEqual:first]);
+        CHECK([store activeRunsForAccount:@"other" error:NULL].count == 0);
+        CHECK(![active.description containsString:@"secret message body"]);
         cards = [store ruleCardsForPlan:plan account:@"account" error:NULL];
         CHECK([cards[0][@"accountOccupied"] boolValue] && [cards[0][@"latestRun"][@"counts"][@"pending"] isEqual:@2]);
         CHECK(![cards[0][@"initialUnlocked"] boolValue] && ![cards[1][@"initialUnlocked"] boolValue]);
@@ -80,6 +87,7 @@ int main(void) {
         cards = [store ruleCardsForPlan:plan account:@"account" error:NULL];
         CHECK([cards[1][@"initialUnlocked"] boolValue] && ![cards[2][@"initialUnlocked"] boolValue]);
         CHECK(![cards.description containsString:@"secret message body"]);
+        CHECK([store activeRunsForAccount:@"account" error:NULL].count == 0);
         NSString *secondRun = [store startRule:second replay:NO error:NULL]; CHECK(secondRun);
         CHECK(result(store, [store claimNextForRun:secondRun error:NULL], @"failed"));
         CHECK(result(store, [store claimNextForRun:secondRun error:NULL], @"uncertain"));

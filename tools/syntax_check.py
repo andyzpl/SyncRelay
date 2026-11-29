@@ -22,7 +22,7 @@ for arch in ('arm64', 'arm64e'):
              '-isystem', str(sdk / 'usr/include/pthread'),
              '-F', str(sdk / 'System/Library/Frameworks'), '-I', str(root),
              '-fobjc-arc', '-fblocks', '-Wall', '-Wextra', '-Werror']
-    for file in ('Core/SRStore.m', 'Core/SRConfiguration.m', 'Core/SRSelection.m', 'Core/SRGroupPlanner.m',
+    for file in ('Adapter/SRHostGate.m', 'Core/SRStore.m', 'Core/SRConfiguration.m', 'Core/SRSelection.m', 'Core/SRGroupPlanner.m',
                  'Core/SRSourceMessage.m', 'Core/SRImageAssetStore.m', 'Core/SRMediaAlertState.m', 'Core/SRSourceCapture.m', 'Core/SRRunner.m', 'Core/SRRelayCoordinator.m',
                  'Adapter/SRRuntime.m', 'Adapter/SRWeChatImageSource.m', 'Adapter/SRWeChatReader.m', 'Adapter/SRWeChatReceiver.m', 'Adapter/SRSourceTimeProbe.m', 'Adapter/SRWeChatSendProbe.m',
                  'Adapter/SRWeChatTextSendAdapter.m', 'Adapter/SRWeChatTextSendHost.m', 'Adapter/SRWeChatImageSendProbe.m',

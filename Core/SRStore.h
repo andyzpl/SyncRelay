@@ -9,6 +9,9 @@ NS_ASSUME_NONNULL_BEGIN
 /* Read back after the constructor's schema-14 initialization/validation
  * completes. This is the current schema, not a compatibility or upgrade claim. */
 @property(nonatomic, readonly) NSInteger schemaVersion;
+- (nullable NSDictionary *)libraryItemSendStats:(NSString *)item account:(NSString *)account error:(NSError **)error;
+/* Read-only active runs for this account, with durable id/planID/ruleID identities. */
+- (nullable NSArray<NSDictionary *> *)activeRunsForAccount:(NSString *)account error:(NSError **)error;
 - (nullable instancetype)initWithPath:(NSString *)path error:(NSError **)error;
 - (nullable instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults error:(NSError **)error;
 @property(nonatomic, readonly) NSUInteger forwardingTargetLimit;

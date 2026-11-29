@@ -19,6 +19,7 @@
     BOOL running = [status[@"state"] isEqual:@"running"] && [status[@"dispatchEnabled"] isEqual:@YES];
     BOOL settling = !running && inflight > 0;
     return @{@"visible": @YES, @"processed": @(processed), @"total": @(total),
+        @"sourceKind": [status[@"sourceKind"] isEqual:@"message_library"] ? @"message_library" : @"group_sync",
         @"phase": running ? @"running" : (settling ? @"settling" : @"paused"),
         @"action": running ? @"pause" : @"resume", @"actionEnabled": @(!settling)};
 }

@@ -46,7 +46,7 @@ static void SRRunVisualTests(UIWindow *window) {
     [view showModel:SRVisualModel(@"idle") inWindow:window];
     UILabel *count = [view valueForKey:@"countLabel"];
     assert(CGRectGetWidth(view.frame) >= 88 && CGRectGetHeight(view.frame) == 44);
-    assert([count.text isEqual:@"同步"]);
+    assert([count.text isEqual:@"SyncRelay"]);
     assert([view accessibilityActivate]); assert(opens == 1 && commands == 0);
     [view showModel:SRVisualModel(@"running") inWindow:window];
     assert(![[view valueForKey:@"progressExpanded"] boolValue]);
@@ -100,7 +100,7 @@ static void SRRunVisualTests(UIWindow *window) {
     assert(![[view valueForKey:@"docked"] boolValue]);
     assert(![[view valueForKey:@"progressExpanded"] boolValue]);
     [view showModel:SRVisualModel(@"idle") inWindow:window];
-    assert([count.text isEqual:@"同步"] && ![[view valueForKey:@"docked"] boolValue]);
+    assert([count.text isEqual:@"SyncRelay"] && ![[view valueForKey:@"docked"] boolValue]);
     puts("PASS: native UIKit idle, running, edge docking, restore, paused and ended projections");
 }
 

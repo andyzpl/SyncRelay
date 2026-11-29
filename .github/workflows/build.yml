@@ -64,7 +64,9 @@ jobs:
           clang -fobjc-arc -fblocks -Wall -Wextra -Werror -I. Core/SRStore.m Core/SRMediaAlertState.m Core/SRConfiguration.m Core/SRSourceMessage.m Core/SRImageAssetStore.m Core/SRMediaQuota.c Core/SRPacing.c Core/SRLibraryIntake.m tests/library_intake_lifecycle_test.m Core/SREntryPreferences.m -framework Foundation -framework ImageIO -framework CoreGraphics -lsqlite3 -o "$RUNNER_TEMP/library-intake-lifecycle-test"
           clang -fobjc-arc -fblocks -Wall -Wextra -Werror -I. Core/SRStore.m Core/SRMediaAlertState.m Core/SRConfiguration.m Core/SRSourceMessage.m Core/SRImageAssetStore.m Core/SRMediaQuota.c Core/SRPacing.c Core/SRLibraryIntake.m Core/SREntryPreferences.m Adapter/SRRuntime.m Adapter/SRMessageMenuHook.m tests/message_menu_hook_test.m -framework Foundation -framework ImageIO -framework CoreGraphics -lsqlite3 -o "$RUNNER_TEMP/message-menu-hook-test"
           clang -fobjc-arc -fblocks -Wall -Wextra -Werror -I. Adapter/SRMenuABIProbe.m tests/menu_abi_probe_test.m -framework Foundation -framework CoreGraphics -o "$RUNNER_TEMP/menu-abi-probe-test"
+          clang -fobjc-arc -fblocks -Wall -Wextra -Werror -I. -framework Foundation Adapter/SRHostGate.m tests/bootstrap_host_gate_test.m -o "$RUNNER_TEMP/bootstrap-host-gate-test"
           for pass in 1 2 3; do
+            "$RUNNER_TEMP/bootstrap-host-gate-test"
             "$RUNNER_TEMP/store-test"
             "$RUNNER_TEMP/adapter-test"
             "$RUNNER_TEMP/pipeline-test"

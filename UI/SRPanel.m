@@ -865,10 +865,11 @@ typedef NS_ENUM(NSUInteger, SRPanelPage) {
     [picker refresh];
 }
 - (void)addRule {
-    if (![self.draft[@"sourceGroup"] count]) { SRAlert(self, @"先选择母群", @"目标群必须排除母群。"); return; }
     NSError *error = nil; NSArray *groups = [self.reader groups:&error];
     if (!groups) { SRAlert(self, @"无法读取群", error.localizedDescription); return; }
-    NSMutableSet *excluded = [NSMutableSet setWithObject:self.draft[@"sourceGroup"][@"id"]];
+    NSMutableSet *excluded = [NSMutableSet set];
+    NSString *sourceID = self.draft[@"sourceGroup"][@"id"];
+    if (sourceID.length) [excluded addObject:sourceID];
     for (NSDictionary *row in self.draft[@"excludedGroups"]) [excluded addObject:row[@"id"]];
     for (NSDictionary *rule in self.draft[@"rules"]) [excluded addObjectsFromArray:[rule[@"targets"] valueForKey:@"id"]];
     __weak typeof(self) weakSelf = self;
@@ -917,9 +918,6 @@ typedef NS_ENUM(NSUInteger, SRPanelPage) {
     }];
 }
 - (void)autoGroup {
-    if (![self.draft[@"sourceGroup"] count] || ![self.draft[@"senders"] count]) {
-        SRAlert(self, @"先设置统一转发条件", @"选择母群、发送者 wxid 和消息类型后，所有生成规则共用这些条件，无需逐条设置。"); return;
-    }
     NSError *error = nil; NSArray *groups = [self.reader groups:&error];
     if (!groups) { SRAlert(self, @"无法读取群", error.localizedDescription); return; }
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"自动分配规则" message:@"推荐每条 100 个群；200 群保留为高级规格。只填写各自生成条数，先分配 100 群规则，再分配 200 群规则；0 或留空表示不生成。群不足按实际数量生成，最后一条可不足额。两项都为 0 时只把新群补进未满的自动分组，不新建规则。" preferredStyle:UIAlertControllerStyleAlert];
@@ -953,10 +951,7 @@ typedef NS_ENUM(NSUInteger, SRPanelPage) {
     if (![preview[@"generatedRuleCount"] unsignedIntegerValue] && ![preview[@"topUpCount"] unsignedIntegerValue]) {
         SRAlert(self, @"没有变更", [NSString stringWithFormat:@"本次要求 %@ 个群，实际可分配 0 个，也没有可补位的分组。请检查排除项和已有规则；原有设置不变。", preview[@"requestedCount"]]); return;
     }
-    NSMutableArray *typeNames = [NSMutableArray array];
-    for (NSString *type in snapshot[@"types"]) [typeNames addObject:[type isEqual:@"text"] ? @"文字" : @"图片"];
-    NSMutableString *message = [NSMutableString stringWithFormat:@"统一条件\n母群：%@\n%@\n发送者：%lu 人（按 wxid）\n类型：%@\n间隔：%@–%@ 秒\n\n",
-        snapshot[@"sourceGroup"][@"name"], snapshot[@"sourceGroup"][@"id"], (unsigned long)[snapshot[@"senders"] count], [typeNames componentsJoinedByString:@"、"], snapshot[@"minimum"], snapshot[@"maximum"]];
+    NSMutableString *message = [NSMutableString stringWithFormat:@"目标群分组\n通用间隔：%@–%@ 秒\n无需母群或来源成员；已设置母群时自动排除。\n\n", snapshot[@"minimum"], snapshot[@"maximum"]];
     for (NSDictionary *topUp in preview[@"topUpRules"])
         [message appendFormat:@"补位：%@ %@ → %@ 群（上限 %@）\n", topUp[@"name"], topUp[@"before"], topUp[@"after"], topUp[@"target"]];
     for (NSDictionary *batch in preview[@"batches"]) if ([batch[@"count"] unsignedIntegerValue])
@@ -2181,18 +2176,21 @@ typedef NS_ENUM(NSUInteger, SRPanelPage) {
     }
     while (presenter.presentedViewController) presenter = presenter.presentedViewController;
     if (!presenter || [presenter isKindOfClass:UIAlertController.class]) return;
-    UIAlertController *menu = [UIAlertController alertControllerWithTitle:@"群同步" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    [menu addAction:[UIAlertAction actionWithTitle:@"打开群同步" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+    NSString *mode = [self.smallGroupSession.status[@"sourceKind"] isEqual:@"message_library"] ? @"消息库转发" : @"群同步";
+    UIAlertController *menu = [UIAlertController alertControllerWithTitle:mode message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [menu addAction:[UIAlertAction actionWithTitle:@"查看当前任务" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
         [self openOperationsFromController:presenter];
     }]];
     NSString *account = [self.identityReader connect:NULL] ? self.identityReader.accountID : nil;
     NSString *run = self.smallGroupSession.currentRunID;
     if ([self.smallGroupSession progressBelongsToCurrentAccount] && run.length) {
-        [menu addAction:[UIAlertAction actionWithTitle:@"取消本组发送" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
-            UIAlertController *confirm = [UIAlertController alertControllerWithTitle:@"取消本组发送？"
+        [menu addAction:[UIAlertAction actionWithTitle:@"结束当前任务" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a) {
+            UIAlertController *confirm = [UIAlertController alertControllerWithTitle:@"结束当前任务？"
                 message:@"尚未尝试的目标将取消；已提交或在途消息无法撤回，其他分组不会自动开始。" preferredStyle:UIAlertControllerStyleAlert];
             [confirm addAction:[UIAlertAction actionWithTitle:@"继续发送" style:UIAlertActionStyleCancel handler:nil]];
-            [confirm addAction:[UIAlertAction actionWithTitle:@"取消本组" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *x) {
+            [confirm addAction:[UIAlertAction actionWithTitle:@"结束任务" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *x) {
+                if (![self.identityReader verifyAccount:account error:NULL] ||
+                    ![self.smallGroupSession.currentRunID isEqual:run]) return;
                 [self.smallGroupSession cancelRun:run account:account error:NULL];
                 [self updateSmallGroupState];
             }]];
@@ -2323,6 +2321,10 @@ typedef NS_ENUM(NSUInteger, SRPanelPage) {
             current.transitionCoordinator || current.presentedViewController) return;
         NSString *currentAccount = [entry.identityReader connect:NULL] ? entry.identityReader.accountID : nil;
         if (!currentAccount.length || ![currentAccount isEqual:account]) return;
+        if (destination == SRHomeActiveTasks) {
+            [current pushViewController:SRCreateActiveTasks(entry.store, entry.smallGroupSession, account, verify) animated:YES];
+            return;
+        }
         if (destination == SRHomeForwardingRecords) {
             [current pushViewController:SRCreateForwardingRecords(entry.store, account, verify) animated:YES];
             return;

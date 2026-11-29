@@ -2,9 +2,11 @@
 @class SRStore, SRSourceCapture, SRSmallGroupSession;
 NS_ASSUME_NONNULL_BEGIN
 FOUNDATION_EXPORT NSString *const SRRelayStateChangedNotification;
-/* Navigation only: five peer destinations; records precede settings.
+/* Navigation only: six peer destinations; active tasks first, records precede settings.
  * The route callback owns account-bound assembly, never a capture/send command. */
-enum { SRHomeForwardingRecords = 4 };
+enum { SRHomeForwardingRecords = 4, SRHomeActiveTasks = 5 };
+FOUNDATION_EXPORT UIViewController *SRCreateActiveTasks(SRStore *store, SRSmallGroupSession * _Nullable execution,
+                                                       NSString *account, BOOL (^verifyAccount)(void));
 FOUNDATION_EXPORT UIViewController *SRCreateNavigationHome(SRStore *store, NSString *account,
                                                            BOOL (^verifyAccount)(void),
                                                            void (^openDestination)(NSUInteger destination));

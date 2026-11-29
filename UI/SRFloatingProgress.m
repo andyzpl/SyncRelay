@@ -124,12 +124,12 @@
     if (idle) {
         self.idleSurface.frame = CGRectInset(self.bounds, 2, 2);
         self.idleSurface.layer.cornerRadius = (height - 4) / 2;
-        self.countLabel.text = @"同步"; self.countLabel.font = SRSettingsFont(16, UIFontTextStyleHeadline);
+        self.countLabel.text = @"SyncRelay"; self.countLabel.font = SRSettingsFont(16, UIFontTextStyleHeadline);
         self.countLabel.textColor = UIColor.labelColor;
         self.countLabel.textAlignment = NSTextAlignmentCenter; self.countLabel.frame = self.bounds;
         self.phaseLabel.hidden = YES; self.actionButton.hidden = YES; self.menuButton.hidden = YES;
         self.isAccessibilityElement = YES; self.accessibilityTraits = UIAccessibilityTraitButton;
-        self.accessibilityLabel = @"同步快捷入口"; self.accessibilityHint = @"打开入口，不会发送消息";
+        self.accessibilityLabel = @"SyncRelay 快捷入口"; self.accessibilityHint = @"打开入口，不会发送消息";
         return;
     }
     self.isAccessibilityElement = NO; self.accessibilityLabel = nil; self.accessibilityHint = nil;
@@ -230,8 +230,10 @@
         self.countLabel.accessibilityLabel = model[@"countText"] ? self.countLabel.text : @"已处理群数，不代表已送达";
         self.countLabel.adjustsFontSizeToFitWidth = preview;
         self.countLabel.minimumScaleFactor = 0.75;
-        self.phaseLabel.text = [@{@"running": @"转发中", @"paused": @"已暂停", @"settling": @"在途处理中",
+        NSString *phaseText = [@{@"running": @"进行中", @"paused": @"已暂停", @"settling": @"收尾中",
             @"ready": @"待转发", @"waiting": @"等待消息", @"completed": @"本次执行结束", @"idle": @"快捷入口"} objectForKey:phase] ?: @"状态待核对";
+        NSString *mode = [model[@"sourceKind"] isEqual:@"message_library"] ? @"消息库转发" : @"群同步";
+        self.phaseLabel.text = [NSString stringWithFormat:@"%@ · %@", mode, phaseText];
         self.phaseLabel.textColor = [phase isEqual:@"running"] ? SRSettingsAccent() : UIColor.secondaryLabelColor;
         NSString *title = @"继续";
         if (preview) title = @"转发分组";
