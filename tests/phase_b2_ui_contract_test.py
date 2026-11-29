@@ -427,9 +427,9 @@ class PhaseB2UI(unittest.TestCase):
     def test_cancel_has_one_confirmation_and_explains_in_flight(self):
         detail = detail_block()
         cancel = detail.split("- (void)cancelPressed:(NSString *)runID {", 1)[1].split("\n}", 1)[0]
-        self.assertIn("取消本组剩余发送？", cancel)
-        self.assertIn("已提交的消息无法撤回", cancel)
-        self.assertIn("在途消息仍可能发送完成", cancel)
+        self.assertIn("结束当前任务？", cancel)
+        self.assertIn("不会撤回已提交的消息", cancel)
+        self.assertIn("等待在途消息收尾", cancel)
         self.assertIn("其他分组不会自动开始", cancel)
         self.assertEqual(cancel.count("UIAlertController alertControllerWithTitle"), 1)
         # The confirmed command re-checks the account it captured.
