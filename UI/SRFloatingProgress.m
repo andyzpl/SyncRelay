@@ -124,12 +124,12 @@
     if (idle) {
         self.idleSurface.frame = CGRectInset(self.bounds, 2, 2);
         self.idleSurface.layer.cornerRadius = (height - 4) / 2;
-        self.countLabel.text = @"SyncRelay"; self.countLabel.font = SRSettingsFont(16, UIFontTextStyleHeadline);
+        self.countLabel.text = @"同步"; self.countLabel.font = SRSettingsFont(16, UIFontTextStyleHeadline);
         self.countLabel.textColor = UIColor.labelColor;
         self.countLabel.textAlignment = NSTextAlignmentCenter; self.countLabel.frame = self.bounds;
         self.phaseLabel.hidden = YES; self.actionButton.hidden = YES; self.menuButton.hidden = YES;
         self.isAccessibilityElement = YES; self.accessibilityTraits = UIAccessibilityTraitButton;
-        self.accessibilityLabel = @"SyncRelay 快捷入口"; self.accessibilityHint = @"打开入口，不会发送消息";
+        self.accessibilityLabel = @"同步快捷入口"; self.accessibilityHint = @"打开入口，不会发送消息";
         return;
     }
     self.isAccessibilityElement = NO; self.accessibilityLabel = nil; self.accessibilityHint = nil;

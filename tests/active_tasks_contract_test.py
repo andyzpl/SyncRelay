@@ -27,3 +27,18 @@ class ActiveTasksContractTests(unittest.TestCase):
             self.assertIn(token, detail)
 if __name__ == '__main__':
     unittest.main()
+
+class ActiveTasksStyleTests(unittest.TestCase):
+    def test_active_tasks_uses_same_inset_style_as_peer_pages(self):
+        self.assertIn('SRActiveTasksScreen *screen = [[SRActiveTasksScreen alloc] initWithStyle:UITableViewStyleInsetGrouped]',UI)
+    def test_idle_entry_stays_chinese(self):
+        source=(ROOT/'UI/SRFloatingProgress.m').read_text(encoding='utf-8')
+        self.assertIn('self.countLabel.text = @"同步"',source)
+        self.assertNotIn('self.countLabel.text = @"SyncRelay"',source)
+    def test_8080_reader_only_candidate_preserves_runtime_checks(self):
+        source=(ROOT/'Adapter/SRWeChatReader.m').read_text(encoding='utf-8')
+        self.assertIn('@"8.0.80"',source)
+        self.assertIn('SRReadObject(centerClass, @"defaultCenter"',source)
+        self.assertIn('SRReadObject(manager, @"getSelfContact"',source)
+        for path in ('Adapter/SRWeChatTextSendHost.m','Adapter/SRWeChatImageSendHost.m'):
+            self.assertNotIn('@"8.0.80"',(ROOT/path).read_text(encoding='utf-8'))

@@ -29,7 +29,7 @@
     self.center = nil;
     self.accountID = nil;
     self.warnings = @[];
-    if (![@[@"8.0.76", @"8.0.79"] containsObject:self.version]) return [self fail:@"此微信版本尚未纳入读取适配，请先导出诊断" error:error];
+    if (![@[@"8.0.76", @"8.0.79", @"8.0.80"] containsObject:self.version]) return [self fail:@"此微信版本尚未纳入读取适配，请先导出诊断" error:error];
     Class centerClass = self.resolver(@"MMServiceCenter");
     Class managerClass = self.resolver(@"CContactMgr");
     if (!centerClass || !managerClass) return [self fail:@"联系人服务尚不可用，请登录微信后重试" error:error];
@@ -155,7 +155,7 @@
     Class contact = self.resolver(@"CContact");
     Class sessions = self.resolver(@"MMNewSessionMgr");
     return @{@"pluginVersion": SR_PLUGIN_VERSION, @"wechatVersion": self.version,
-        @"supportedReadCandidate": @([@[@"8.0.76", @"8.0.79"] containsObject:self.version]),
+        @"supportedReadCandidate": @([@[@"8.0.76", @"8.0.79", @"8.0.80"] containsObject:self.version]),
         @"centerClassPresent": @(center != Nil), @"contactClassPresent": @(manager != Nil),
         @"accountReadable": @(self.accountID.length > 0), @"sendingEnabled": @NO,
         @"groupRead": self.groupRead, @"sessionClassPresent": @(sessions != Nil),

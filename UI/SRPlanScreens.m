@@ -312,7 +312,7 @@ UIViewController *SRCreateNavigationHome(SRStore *store, NSString *account, BOOL
 }
 @end
 UIViewController *SRCreateActiveTasks(SRStore *store, SRSmallGroupSession *execution, NSString *account, BOOL (^verifyAccount)(void)) {
-    SRActiveTasksScreen *screen = [[SRActiveTasksScreen alloc] initWithStyle:UITableViewStyleGrouped];
+    SRActiveTasksScreen *screen = [[SRActiveTasksScreen alloc] initWithStyle:UITableViewStyleInsetGrouped];
     screen.store = store; screen.execution = execution; screen.account = account; screen.verifyAccount = verifyAccount;
     return screen;
 }

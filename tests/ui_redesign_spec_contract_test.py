@@ -91,7 +91,7 @@ class UIRedesignSpecContracts(unittest.TestCase):
 
     def test_idle_uses_sync_pill_without_execution_controls(self):
         idle = CAPSULE.split('if (idle) {', 1)[1].split('return;', 1)[0]
-        self.assertIn('self.countLabel.text = @"SyncRelay"', idle)
+        self.assertIn('self.countLabel.text = @"同步"', idle)
         self.assertIn('self.actionButton.hidden = YES', idle)
         self.assertNotIn('self.action()', idle)
         self.assertNotIn('self.countLabel.text = @"S"', CAPSULE)

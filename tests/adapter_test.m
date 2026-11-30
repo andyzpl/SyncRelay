@@ -170,7 +170,7 @@ static void testPartialGroupLists(void) {
     fixture.contacts = contacts; fixture.byName = byName;
     FakeSessions *sessions = [[FakeSessions alloc] init]; sessions.usernames = identifiers;
     sessionType = FakeSessions.class; sessionFixture = sessions;
-    for (NSString *version in @[@"8.0.76", @"8.0.79"]) {
+    for (NSString *version in @[@"8.0.76", @"8.0.79", @"8.0.80"]) {
         SRWeChatReader *r = reader(version); CHECK([r connect:NULL]);
         NSArray *rows = [r groups:NULL]; CHECK(rows.count == 244);
         NSSet *ids = [NSSet setWithArray:[rows valueForKey:@"id"]]; CHECK(ids.count == rows.count);
@@ -222,7 +222,7 @@ int main(void) {
         [contacts addObject:group]; [contacts addObject:group];
         for (int i = 0; i < 12345; i++) [contacts addObject:contact([NSString stringWithFormat:@"group-%d@chatroom", i], @"Group")];
         fixture.contacts = contacts;
-        for (NSString *version in @[@"8.0.76", @"8.0.79"]) {
+        for (NSString *version in @[@"8.0.76", @"8.0.79", @"8.0.80"]) {
             SRWeChatReader *r = reader(version);
             CHECK([r connect:NULL]); CHECK([r.accountID isEqual:@"wxid_me"]);
             CHECK([r groups:NULL].count == 12346);
@@ -238,8 +238,8 @@ int main(void) {
             CHECK(![r verifyAccount:@"wxid_me" error:NULL]);
             fixture.myself = contact(@"wxid_me", @"Me");
         }
-        CHECK(![reader(@"8.0.80") connect:NULL]);
-        SRWeChatReader *missing = [[SRWeChatReader alloc] initWithVersion:@"8.0.79" classResolver:^Class(__unused NSString *name) { return Nil; }];
+        CHECK(![reader(@"8.0.81") connect:NULL]);
+        SRWeChatReader *missing = [[SRWeChatReader alloc] initWithVersion:@"8.0.80" classResolver:^Class(__unused NSString *name) { return Nil; }];
         CHECK(![missing connect:NULL]);
         testPartialGroupLists();
 

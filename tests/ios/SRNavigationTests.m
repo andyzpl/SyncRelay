@@ -526,6 +526,9 @@ void SRRunNavigationTests(UIWindow *window) {
     SRRunLegacyHistoryRouteTests(window);
     SRRunLateForwardingPreviewTests(window);
     SRRunHomeCloseTests(window);
+    UITableViewController *active = (id)SRCreateActiveTasks((id)[[NSObject alloc] init], nil, @"fixture-account", ^BOOL { return NO; });
+    [active loadViewIfNeeded];
+    assert(active.tableView.style == UITableViewStyleInsetGrouped);
     UIViewController *home = [[UIViewController alloc] init];
     SRNavigationController *navigation = [[SRNavigationController alloc] initWithRootViewController:home];
     window.rootViewController = navigation; [navigation view];
