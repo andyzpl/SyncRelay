@@ -37,8 +37,8 @@ static void SRCaptureAfter(UIWindow *window) {
         ^(__unused NSUInteger destination) {});
     window.rootViewController = [[SRNavigationController alloc] initWithRootViewController:home];
     [home.tableView layoutIfNeeded];
-    assert(home.tableView.numberOfSections == 1 && [home.tableView numberOfRowsInSection:0] == 5);
-    for (NSInteger row = 0; row < 5; row++) {
+    assert(home.tableView.numberOfSections == 1 && [home.tableView numberOfRowsInSection:0] == 6);
+    for (NSInteger row = 0; row < 6; row++) {
         UITableViewCell *cell = [home.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0]];
         assert(cell && !CGRectIsEmpty(CGRectIntersection(cell.frame, home.tableView.bounds)));
     }

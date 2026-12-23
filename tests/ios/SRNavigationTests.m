@@ -354,17 +354,48 @@ static void SRRunForwardingThumbnailTests(UIWindow *window) {
         [UIColor.systemGreenColor setFill]; [context fillRect:CGRectMake(0, 0, 300, 200)];
     }];
     UITableViewController *list = (id)SRCreateForwardingRecords((id)store, @"fixture-account", ^{ return YES; });
-    SRNavigationController *navigation = [[SRNavigationController alloc] initWithRootViewController:list]; window.rootViewController = navigation;
+    SRNavigationController *navigation = [[SRNavigationController alloc] initWithRootViewController:list];
+    window.rootViewController = navigation;
+    [window makeKeyAndVisible];
+    SRSettleNavigation(navigation);
     [list.view layoutIfNeeded];
-    [list.tableView.delegate tableView:list.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
+    [list.tableView layoutIfNeeded];
+    assert(list.view.window == window && list.tableView.window == window);
+    assert(list.tableView.numberOfSections == 1 && [list.tableView numberOfRowsInSection:0] == 1);
+    NSIndexPath *first = [NSIndexPath indexPathForRow:0 inSection:0];
+    [list.tableView scrollToRowAtIndexPath:first atScrollPosition:UITableViewScrollPositionTop animated:NO];
+    [list.tableView layoutIfNeeded];
+    assert([list.tableView.indexPathsForVisibleRows containsObject:first]);
+    assert([list.tableView cellForRowAtIndexPath:first] != nil);
+    [list.tableView.delegate tableView:list.tableView didSelectRowAtIndexPath:first];
     SRSettleNavigation(navigation);
     UITableViewController *detail = (id)navigation.topViewController;
+    assert(detail != list && [detail isKindOfClass:UITableViewController.class]);
+    assert([detail.title isEqual:@"转发详情"] && detail.navigationController == navigation);
+    assert([[detail valueForKey:@"run"] isEqual:@"record-1"] && [[detail valueForKey:@"account"] isEqual:@"fixture-account"]);
+    [window layoutIfNeeded];
+    [navigation.view layoutIfNeeded];
+    [detail.view layoutIfNeeded];
+    [detail.tableView layoutIfNeeded];
+    assert(detail.view.window == window && detail.tableView.window == window);
+    assert(detail.tableView.numberOfSections == 3 && [detail.tableView numberOfRowsInSection:0] == 1);
+    [detail.tableView scrollToRowAtIndexPath:first atScrollPosition:UITableViewScrollPositionTop animated:NO];
+    [detail.tableView layoutIfNeeded];
+    assert([detail.tableView.indexPathsForVisibleRows containsObject:first]);
+    assert([detail.tableView cellForRowAtIndexPath:first] != nil);
+    puts("PASS: forwarding thumbnail fixture mounts the bound detail and makes its first row visible");
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:3];
     UIListContentConfiguration *content = nil;
     do {
+        [window layoutIfNeeded];
+        [navigation.view layoutIfNeeded];
+        [detail.view layoutIfNeeded];
         [detail.tableView layoutIfNeeded];
-        UITableViewCell *cell = [detail.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
-        content = [cell.contentConfiguration isKindOfClass:UIListContentConfiguration.class] ? (id)cell.contentConfiguration : nil;
+        assert([detail.tableView.indexPathsForVisibleRows containsObject:first]);
+        UITableViewCell *cell = [detail.tableView cellForRowAtIndexPath:first];
+        assert(cell && [cell.accessibilityIdentifier isEqual:@"SyncRelay.ForwardingImageThumbnail"]);
+        assert([cell.contentConfiguration isKindOfClass:UIListContentConfiguration.class]);
+        content = (id)cell.contentConfiguration;
         if (!content.image || content.image.isSymbolImage) SRPumpPreviews();
     } while ((!content.image || content.image.isSymbolImage) && deadline.timeIntervalSinceNow > 0);
     assert(content.image && !content.image.isSymbolImage);
@@ -517,6 +548,10 @@ static void SRRunHomeCloseTests(UIWindow *window) {
 }
 
 void SRRunNavigationTests(UIWindow *window) {
+    UITableViewController *active = (id)SRCreateActiveTasks((id)[[NSObject alloc] init], nil, @"fixture-account", ^BOOL { return NO; });
+    [active loadViewIfNeeded];
+    assert(active.tableView.style == UITableViewStyleInsetGrouped);
+    puts("PASS: active tasks use UITableViewStyleInsetGrouped before forwarding thumbnail tests");
     SRRunFooterLayoutTests(window);
     SRRunMessageDetailTests(window);
     SRRunLocalImagePreviewTests(window);
@@ -526,9 +561,6 @@ void SRRunNavigationTests(UIWindow *window) {
     SRRunLegacyHistoryRouteTests(window);
     SRRunLateForwardingPreviewTests(window);
     SRRunHomeCloseTests(window);
-    UITableViewController *active = (id)SRCreateActiveTasks((id)[[NSObject alloc] init], nil, @"fixture-account", ^BOOL { return NO; });
-    [active loadViewIfNeeded];
-    assert(active.tableView.style == UITableViewStyleInsetGrouped);
     UIViewController *home = [[UIViewController alloc] init];
     SRNavigationController *navigation = [[SRNavigationController alloc] initWithRootViewController:home];
     window.rootViewController = navigation; [navigation view];
