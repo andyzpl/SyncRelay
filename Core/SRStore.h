@@ -77,6 +77,13 @@ NS_ASSUME_NONNULL_BEGIN
                                             limit:(NSUInteger)limit offset:(NSUInteger)offset error:(NSError **)error;
 - (nullable NSArray<NSDictionary *> *)exceptionsForRun:(NSString *)run account:(NSString *)account
                                                limit:(NSUInteger)limit offset:(NSUInteger)offset error:(NSError **)error;
+/* Account-scoped active-run cards and a single run progress projection; read-only. */
+- (nullable NSArray<NSDictionary *> *)activeRunsForAccount:(NSString *)account error:(NSError **)error;
+- (nullable NSDictionary *)runProgressForRun:(NSString *)run account:(NSString *)account error:(NSError **)error;
+- (nullable NSDictionary *)libraryItemSendStats:(NSString *)item account:(NSString *)account error:(NSError **)error;
+/* Read-only message-library send statistics; timestamps are null when absent. */
+- (nullable NSDictionary *)libraryTaskSendStats:(NSString *)task account:(NSString *)account error:(NSError **)error;
+
 /* Persist before the experimental host call. Same source cannot be submitted
  * again after reopening a panel or process; no run/delivery is created. */
 - (BOOL)claimTextExperiment:(NSDictionary *)source configuration:(NSDictionary *)configuration

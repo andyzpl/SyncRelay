@@ -25,6 +25,7 @@
 #import "Adapter/SRWeChatTextSendHost.h"
 #import "Adapter/SRWeChatSettingsEntry.h"
 #import "SRPlanScreens.h"
+#import "SRLibraryScreens.h"
 #import "SRSettingsFallback.h"
 #import "SRNativeStyle.h"
 #import "SRFloatingProgress.h"
@@ -62,10 +63,7 @@ static NSUInteger SRTargetCount(NSDictionary *draft) {
 }
 
 // Preserve action dispatch IDs while putting configuration before diagnostics.
-static NSInteger SRPanelSection(NSInteger displayedSection) {
-    static const NSInteger sections[] = {1, 2, 3, 4, 0};
-    return sections[displayedSection];
-}
+
 
 @interface SRPicker : UITableViewController <UISearchResultsUpdating>
 @property(nonatomic, strong) SRSelection *selection;
@@ -168,6 +166,7 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
 @property(nonatomic, strong) SREntryPreferences *entryPreferences;
 @property(nonatomic, strong) SRWeChatSettingsEntry *settingsEntry;
 @property(nonatomic) BOOL settingsFooterActive;
+@property(nonatomic, copy) NSString *pageMode;
 @property(nonatomic, strong) NSMutableDictionary *draft;
 @property(nonatomic, copy) NSString *account;
 @property(nonatomic, copy) NSString *status;
@@ -187,7 +186,7 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
 @implementation SRPanel
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"SyncRelay 转发";
+    self.pageMode = @"home"; self.title = @"SyncRelay";
     SRStyleSettingsTable(self);
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"关闭" style:UIBarButtonItemStylePlain target:self action:@selector(close)];
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"保存" style:UIBarButtonItemStyleDone target:self action:@selector(save)];
@@ -326,9 +325,23 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
     [SRRuntimeLog.shared record:@"draft_saved" facts:[self diagnosticDraft]];
     SRAlert(self, @"已保存", @"下次打开会恢复该账号的统一转发条件、排除群和规则分组。保存不会创建发送任务。" );
 }
-- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 5; }
+- (NSArray<NSNumber *> *)visibleSections {
+    if ([self.pageMode isEqual:@"groups"]) return @[@3];
+    if ([self.pageMode isEqual:@"sync"]) return @[@1, @4];
+    return @[@2, @0];
+}
+- (NSInteger)sectionID:(NSInteger)section { return [self visibleSections][section].integerValue; }
+- (void)showPage:(NSString *)mode {
+    self.pageMode = mode;
+    self.title = @{@"home": @"SyncRelay", @"groups": @"群分组", @"sync": @"群同步", @"settings": @"设置"}[mode];
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:[mode isEqual:@"home"] ? @"关闭" : @"首页" style:UIBarButtonItemStylePlain target:self action:[mode isEqual:@"home"] ? @selector(close) : @selector(showHome)];
+    [self.tableView reloadData];
+}
+- (void)showHome { [self showPage:@"home"]; }
+- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return [self.pageMode isEqual:@"home"] ? 1 : [self visibleSections].count; }
 - (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    section = SRPanelSection(section);
+    if ([self.pageMode isEqual:@"home"]) return 6;
+    section = [self sectionID:section];
     if (section == 0) return 10;
     if (section == 1) return 4;
     if (section == 2) return 1;
@@ -336,10 +349,12 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
     return [self.draft[@"rules"] count] + 3;
 }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return @[@"来源设置", @"发送间隔", @"目标群与规则", @"源消息与计划", @"更多设置"][section];
+    if ([self.pageMode isEqual:@"home"]) return nil;
+    return @{@0: @"高级诊断与入口", @1: @"群同步专属来源", @2: @"通用发送间隔", @3: @"目标群分组", @4: @"捕获与确认"}[@([self sectionID:section])];
 }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    section = SRPanelSection(section);
+    if ([self.pageMode isEqual:@"home"]) return @"消息库转发独立于群同步来源。先保存群分组，再选择库消息和目标分组。";
+    section = [self sectionID:section];
     if (section == 0) return [NSString stringWithFormat:@"SyncRelay %@ · 开发版\n%@", SR_PLUGIN_VERSION, self.status ?: @"小群测试需手动开始"];
     if (section == 1) return self.dirty ? @"修改尚未保存，请点右上角“保存”。" : @"所有规则共用来源条件；图片先捕获并预览，不自动发送。";
     if (section == 2) return @"下限至少 3 秒；默认 5–10 秒。上下限相同则固定间隔。";
@@ -347,7 +362,13 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
     return @"母群自动排除，默认每条 100 群；200 群为高级规格，不足按实际数量分组。";
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
-    NSInteger section = SRPanelSection(path.section);
+    if ([self.pageMode isEqual:@"home"]) {
+        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+        SRStyleSettingsCell(cell); cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        cell.textLabel.text = @[@"进行中的任务", @"消息库转发", @"群同步", @"群分组", @"转发记录", @"设置"][path.row];
+        return cell;
+    }
+    NSInteger section = [self sectionID:path.section];
     BOOL accessible = UIContentSizeCategoryIsAccessibilityCategory(tableView.traitCollection.preferredContentSizeCategory);
     NSString *reuse = accessible ? @"setting-accessible" : @"setting-value";
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:reuse] ?: [[UITableViewCell alloc]
@@ -533,10 +554,11 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
     [picker refresh];
 }
 - (void)addRule {
-    if (![self.draft[@"sourceGroup"] count]) { SRAlert(self, @"先选择母群", @"目标群必须排除母群。"); return; }
     NSError *error = nil; NSArray *groups = [self.reader groups:&error];
     if (!groups) { SRAlert(self, @"无法读取群", error.localizedDescription); return; }
-    NSMutableSet *excluded = [NSMutableSet setWithObject:self.draft[@"sourceGroup"][@"id"]];
+    NSMutableSet *excluded = [NSMutableSet set];
+    NSString *sourceID = self.draft[@"sourceGroup"][@"id"];
+    if (sourceID.length) [excluded addObject:sourceID];
     for (NSDictionary *row in self.draft[@"excludedGroups"]) [excluded addObject:row[@"id"]];
     for (NSDictionary *rule in self.draft[@"rules"]) [excluded addObjectsFromArray:[rule[@"targets"] valueForKey:@"id"]];
     __weak typeof(self) weakSelf = self;
@@ -584,9 +606,6 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
     }];
 }
 - (void)autoGroup {
-    if (![self.draft[@"sourceGroup"] count] || ![self.draft[@"senders"] count]) {
-        SRAlert(self, @"先设置统一转发条件", @"选择母群、发送者 wxid 和消息类型后，所有生成规则共用这些条件，无需逐条设置。"); return;
-    }
     NSError *error = nil; NSArray *groups = [self.reader groups:&error];
     if (!groups) { SRAlert(self, @"无法读取群", error.localizedDescription); return; }
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"自动分配规则" message:@"推荐每条 100 个群；200 群保留为高级规格。只填写各自生成条数，先分配 100 群规则，再分配 200 群规则；0 或留空表示不生成。群不足按实际数量生成，最后一条可不足额。" preferredStyle:UIAlertControllerStyleAlert];
@@ -619,10 +638,7 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
     if (![preview[@"generatedRuleCount"] unsignedIntegerValue]) {
         SRAlert(self, @"没有新增规则", [NSString stringWithFormat:@"本次要求 %@ 个群，实际可分配 0 个。请检查排除项和已有规则；不生成空规则，原有设置不变。", preview[@"requestedCount"]]); return;
     }
-    NSMutableArray *typeNames = [NSMutableArray array];
-    for (NSString *type in snapshot[@"types"]) [typeNames addObject:[type isEqual:@"text"] ? @"文字" : @"图片"];
-    NSMutableString *message = [NSMutableString stringWithFormat:@"统一条件\n母群：%@\n%@\n发送者：%lu 人（按 wxid）\n类型：%@\n间隔：%@–%@ 秒\n\n",
-        snapshot[@"sourceGroup"][@"name"], snapshot[@"sourceGroup"][@"id"], (unsigned long)[snapshot[@"senders"] count], [typeNames componentsJoinedByString:@"、"], snapshot[@"minimum"], snapshot[@"maximum"]];
+    NSMutableString *message = [NSMutableString stringWithFormat:@"目标群分组\n通用间隔：%@–%@ 秒\n有母群时自动排除；无母群也可保存分组。\n\n", snapshot[@"minimum"], snapshot[@"maximum"]];
     for (NSDictionary *batch in preview[@"batches"]) if ([batch[@"count"] unsignedIntegerValue])
         [message appendFormat:@"%@ 群/条 × %@ 条 → 实际 %@ 条、%@ 群\n", batch[@"size"], batch[@"count"], batch[@"generatedCount"], batch[@"assignedCount"]];
     [message appendFormat:@"\n本次可分配 %@ 群，新增 %@ 条规则、%@ 群。\n不足 %@ 群，末尾不足额 %@ 条；剩余未分配 %@ 群。\n\n母群、排除群、已分配群不会重复选入。群列表仅以当前接口返回为准。\n这里只生成规则，需点“保存”保留，不发送；后续每条仍需手动开始，不会自动接着执行。",
@@ -660,7 +676,7 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
 }
 - (void)showRule:(NSUInteger)index {
     NSDictionary *rule = self.draft[@"rules"][index];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:rule[@"name"] message:@"共用本计划的母群、发送者 wxid、类型和间隔，不需要单独配置。此分组尚未执行；移除后，其中的群可重新分配。" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:rule[@"name"] message:@"目标分组可直接用于消息库转发，不需要母群或来源成员。移除分组不影响已有任务和转发记录。" preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"查看目标" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
         [self picker:rule[@"name"] rows:rule[@"targets"] selected:@[] excluded:NSSet.set multiple:NO excluding:NO completion:^(NSArray *chosen) {
             SRAlert(self, chosen[0][@"name"], chosen[0][@"id"]);
@@ -1091,7 +1107,28 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
-    NSInteger section = SRPanelSection(path.section);
+    if ([self.pageMode isEqual:@"home"]) {
+        if (path.row == 5) { [self showPage:@"settings"]; return; }
+        if (![self checkAccount]) return;
+        NSString *account = self.account; BOOL (^verify)(void) = [self planVerifier];
+        NSString *(^currentAccount)(void) = ^NSString * { return verify() ? account : nil; };
+        if (path.row == 0) [self.navigationController pushViewController:SRActiveTasksController(self.store, self.smallGroupSession, account, currentAccount) animated:YES];
+        if (path.row == 1) {
+            if (self.dirty) { SRAlert(self, @"请先保存群分组", @"消息库读取当前账号已保存的目标分组。"); return; }
+            __weak typeof(self) weakSelf = self;
+            UIViewController *library = SRLibraryController(self.store, account, currentAccount, ^{
+                SRPanel *panel = weakSelf; if (!panel || ![panel checkAccount] || ![panel.account isEqual:account]) return;
+                [panel.navigationController popToViewController:panel animated:YES]; [panel showPage:@"groups"];
+            });
+            [self.navigationController pushViewController:library animated:YES];
+        }
+        if (path.row == 2) [self showPage:@"sync"];
+        if (path.row == 3) [self showPage:@"groups"];
+        if (path.row == 4) [self.navigationController pushViewController:SRReadonlyHistoryController(self.store, account, currentAccount) animated:YES];
+        if (path.row == 5) [self showPage:@"settings"];
+        return;
+    }
+    NSInteger section = [self sectionID:path.section];
     if (section == 0) {
         if (path.row == 1) {
             if (self.dirty) { SRAlert(self, @"有未保存的修改", @"请先保存，或关闭并放弃修改后重新打开。"); return; }
@@ -1141,6 +1178,11 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
 @property(nonatomic, copy) NSDictionary *lastSmallGroupState;
 @property(nonatomic) BOOL smallGroupOwnsIdleTimer;
 @property(nonatomic) BOOL smallGroupPreviousIdleTimer;
+@property(nonatomic) UIBackgroundTaskIdentifier forwardingBackgroundTask;
+@property(nonatomic, copy, nullable) NSString *forwardingBackgroundRun;
+@property(nonatomic, strong, nullable) NSUUID *forwardingBackgroundToken;
+- (BOOL)forwardingEnvironmentIsAvailable;
+- (void)endForwardingBackgroundTask;
 @property(nonatomic, strong) SRFloatingProgress *floatingProgress;
 @property(nonatomic, strong) SRWeChatReader *identityReader;
 @property(nonatomic, strong) SREntryPreferences *entryPreferences;
@@ -1295,7 +1337,7 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
         SREntry *entry = weakSelf;
         SRPanel *panel = (SRPanel *)entry.presented.viewControllers.firstObject;
         BOOL panelIdle = ![panel isKindOfClass:SRPanel.class] || (!panel.dirty && !panel.ownsIdleTimer && !panel.textCountdown && !panel.imageCountdown);
-        return entry && !entry.sourceTimeProbe.active && panelIdle && UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
+        return entry && !entry.sourceTimeProbe.active && panelIdle && [entry forwardingEnvironmentIsAvailable] &&
             ![entry.capture.status[@"state"] isEqual:@"waiting"] && ![entry.sendProbe.diagnostics[@"armed"] boolValue] &&
             ![entry.textSendHost.diagnostics[@"submissionAttempted"] boolValue] && ![entry.imageSendHost.diagnostics[@"attemptConsumed"] boolValue];
     } targetAllowed:^BOOL(NSString *target) {
@@ -1322,6 +1364,8 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
 - (void)updateSmallGroupState {
     [self.sourceTimeProbe tick];
     [self.smallGroupSession tick];
+    if (!self.smallGroupSession.needsIdleTimer || (self.forwardingBackgroundRun &&
+        ![self.forwardingBackgroundRun isEqual:self.smallGroupSession.currentRunID])) [self endForwardingBackgroundTask];
     BOOL hold = self.smallGroupSession.needsIdleTimer;
     if (hold && !self.smallGroupOwnsIdleTimer) {
         self.smallGroupPreviousIdleTimer = UIApplication.sharedApplication.idleTimerDisabled;
@@ -1335,6 +1379,24 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
         [NSNotificationCenter.defaultCenter postNotificationName:@"andyz.syncrelay.smallGroupChanged" object:nil];
     }
     [self refreshFloatingProgress];
+}
+- (BOOL)forwardingEnvironmentIsAvailable {
+    UIApplication *app = UIApplication.sharedApplication;
+    if (!app.protectedDataAvailable) return NO;
+    if (app.applicationState == UIApplicationStateActive) return YES;
+    return self.forwardingBackgroundTask != UIBackgroundTaskInvalid && self.forwardingBackgroundRun.length &&
+        [self.forwardingBackgroundRun isEqual:self.smallGroupSession.currentRunID] && self.smallGroupSession.needsIdleTimer;
+}
+- (void)endForwardingBackgroundTask {
+    UIBackgroundTaskIdentifier task = self.forwardingBackgroundTask;
+    self.forwardingBackgroundTask = UIBackgroundTaskInvalid;
+    self.forwardingBackgroundRun = nil;
+    self.forwardingBackgroundToken = nil;
+    if (task != UIBackgroundTaskInvalid) [UIApplication.sharedApplication endBackgroundTask:task];
+}
+- (void)stopForwardingForUnavailableProtectedData:(__unused NSNotification *)notification {
+    [self.smallGroupSession becameInactive];
+    [self endForwardingBackgroundTask];
 }
 - (void)refreshFloatingProgress {
     self.button.hidden = self.presented.presentingViewController != nil || self.smallGroupSession.busy;
@@ -1358,6 +1420,16 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
             SREntry *entry = weakSelf;
             [entry.smallGroupSession togglePauseForCurrentAccount:NULL];
             [entry updateSmallGroupState];
+        };
+
+        self.floatingProgress.endAction = ^{
+            SREntry *entry = weakSelf; if (!entry || ![entry.smallGroupSession progressBelongsToCurrentAccount]) return;
+            [entry openFromViewController:nil];
+            SRPanel *panel = (SRPanel *)entry.presented.viewControllers.firstObject;
+            if (![panel isKindOfClass:SRPanel.class] || ![panel checkAccount]) return;
+            NSString *account = panel.account; SRWeChatReader *reader = panel.reader;
+            UIViewController *tasks = SRActiveTasksController(entry.store, entry.smallGroupSession, account, ^NSString * { return [reader verifyAccount:account error:NULL] ? account : nil; });
+            [entry.presented pushViewController:tasks animated:YES];
         };
     }
     [self.floatingProgress showModel:model inWindow:host]; self.button.hidden = YES;
@@ -1500,7 +1572,24 @@ static NSInteger SRPanelSection(NSInteger displayedSection) {
 }
 - (void)resigningActive:(__unused NSNotification *)notification {
     [self.sourceTimeProbe noteApplicationInactive];
-    [self.smallGroupSession becameInactive]; [self updateSmallGroupState];
+    UIApplication *app = UIApplication.sharedApplication;
+    NSString *run = self.smallGroupSession.currentRunID;
+    if (self.forwardingBackgroundTask == UIBackgroundTaskInvalid && run.length &&
+        self.smallGroupSession.needsIdleTimer && app.protectedDataAvailable) {
+        __weak typeof(self) weakSelf = self;
+        NSUUID *token = [NSUUID UUID];
+        self.forwardingBackgroundTask = [app beginBackgroundTaskWithName:@"SyncRelay current forwarding batch" expirationHandler:^{
+            SREntry *entry = weakSelf;
+            if (entry.forwardingBackgroundToken != token || ![entry.forwardingBackgroundRun isEqual:run]) return;
+            [entry.smallGroupSession becameInactive];
+            [entry endForwardingBackgroundTask];
+        }];
+        if (self.forwardingBackgroundTask != UIBackgroundTaskInvalid) {
+            self.forwardingBackgroundRun = run;
+            self.forwardingBackgroundToken = token;
+        }
+    }
+    if (self.forwardingBackgroundTask == UIBackgroundTaskInvalid) [self.smallGroupSession becameInactive];
     [SRRuntimeLog.shared record:@"inactive" facts:@{}];
     [self.sendProbe cancelForInactivity];
     [self.textSendHost stopObservation];
@@ -1524,6 +1613,7 @@ void SRInstallPanelEntry(SRStore *store) {
     static SREntry *entry;
     if (entry) return;
     entry = [[SREntry alloc] init]; entry.store = store;
+    entry.forwardingBackgroundTask = UIBackgroundTaskInvalid;
     entry.entryPreferences = [[SREntryPreferences alloc] initWithDefaults:NSUserDefaults.standardUserDefaults];
     NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"unknown";
     __weak SREntry *weakEntry = entry;
@@ -1542,5 +1632,6 @@ void SRInstallPanelEntry(SRStore *store) {
     [NSNotificationCenter.defaultCenter addObserver:entry selector:@selector(windowChanged:) name:SREntryPreferencesChangedNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:entry selector:@selector(resigningActive:) name:UIApplicationWillResignActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:entry selector:@selector(enteredBackground:) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:entry selector:@selector(stopForwardingForUnavailableProtectedData:) name:UIApplicationProtectedDataWillBecomeUnavailable object:nil];
     [entry install];
 }

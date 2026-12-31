@@ -57,6 +57,20 @@ class SmallGroupContracts(unittest.TestCase):
         self.assertIn('report[@"smallGroupExecution"]', text)
         self.assertIn('!entry.smallGroupSession.busy && !entry.smallGroupSession.usedNativeHost', text)
 
+    def test_background_forwarding_keeps_active_run_and_has_expiration_boundary(self):
+        text = self.text('UI/SRPanel.m')
+        self.assertIn('UIBackgroundTaskIdentifier forwardingBackgroundTask', text)
+        self.assertIn('beginBackgroundTaskWithName:@"SyncRelay current forwarding batch"', text)
+        self.assertIn('[entry.smallGroupSession becameInactive];', text)
+        resigning = text.split('- (void)resigningActive:', 1)[1].split('- (void)enteredBackground:', 1)[0]
+        self.assertIn('beginBackgroundTaskWithName:', resigning)
+        self.assertIn('if (self.forwardingBackgroundTask == UIBackgroundTaskInvalid) [self.smallGroupSession becameInactive];', resigning)
+        background = text.split('- (void)enteredBackground:', 1)[1].split('@end', 1)[0]
+        self.assertNotIn('[self.smallGroupSession becameInactive]', background)
+        gate = text.split('self.smallGroupSession = [[SRSmallGroupSession', 1)[1].split('} targetAllowed:', 1)[0]
+        self.assertIn('[entry forwardingEnvironmentIsAvailable]', gate)
+        self.assertNotIn('UIApplication.sharedApplication.applicationState == UIApplicationStateActive', gate)
+
     def test_completion_pacing_handles_delayed_ui_calls(self):
         text = self.text('Core/SRRunner.m')
         result = text.split('- (void)recordDelivery:', 1)[1].split('- (BOOL)tick', 1)[0]

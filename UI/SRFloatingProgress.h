@@ -4,6 +4,7 @@ NS_ASSUME_NONNULL_BEGIN
  * WeChat. The host owns foreground/account visibility and pause decisions. */
 @interface SRFloatingProgress : UIView
 @property(nonatomic, copy, nullable) void (^action)(void);
+@property(nonatomic, copy, nullable) void (^endAction)(void);
 - (void)showModel:(NSDictionary *)model inWindow:(UIWindow *)window;
 - (void)hide;
 @end

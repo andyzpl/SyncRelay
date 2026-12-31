@@ -162,7 +162,11 @@ int main(void) {
         }
         CHECK(![SRGroupPlanner previewWithRows:@[@{@"id": @"wxid_person", @"name": @"Not a group"}]
             draft:original recipe:recipe error:NULL]);
-        CHECK(![SRGroupPlanner previewWithRows:pool draft:[SRConfiguration emptyDraft] recipe:recipe error:NULL]);
+        NSDictionary *sourceOptional = [SRGroupPlanner previewWithRows:groups(100) draft:[SRConfiguration emptyDraft] recipe:recipe error:NULL];
+        CHECK(sourceOptional && targetIDs(sourceOptional[@"configuration"]).count == 100);
+        CHECK([SRConfiguration validateDraft:sourceOptional[@"configuration"] error:NULL]);
+        NSArray *missing = [SRConfiguration operationsRequirementsForDraft:sourceOptional[@"configuration"]];
+        CHECK([missing containsObject:@"source_group"] && [missing containsObject:@"source_members"]);
         NSDictionary *zeroFirst = [SRGroupPlanner previewWithRows:groups(250) draft:draft()
             recipe:@[@{@"size": @100, @"count": @0}, @{@"size": @200, @"count": @2}] error:NULL];
         CHECK([zeroFirst[@"generatedRuleCount"] isEqual:@2] && [zeroFirst[@"partialRuleCount"] isEqual:@1]);
@@ -172,6 +176,9 @@ int main(void) {
         CHECK([NSFileManager.defaultManager createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:NULL]);
         NSString *path = [directory stringByAppendingPathComponent:@"grouping.sqlite3"];
         SRStore *store = [[SRStore alloc] initWithPath:path error:NULL]; CHECK(store);
+        CHECK([store saveConfiguration:sourceOptional[@"configuration"] account:@"source-optional" error:NULL]);
+        CHECK([[store configurationForAccount:@"source-optional" error:NULL] isEqual:sourceOptional[@"configuration"]]);
+        CHECK(![store setOperationsEnabled:YES account:@"source-optional" error:NULL]);
         CHECK([store saveConfiguration:filtered[@"configuration"] account:@"account" error:NULL]);
         store = nil; store = [[SRStore alloc] initWithPath:path error:NULL]; CHECK(store);
         CHECK([[store configurationForAccount:@"account" error:NULL] isEqual:filtered[@"configuration"]]);
@@ -190,6 +197,12 @@ int main(void) {
         CHECK(scalar(database, "SELECT COUNT(*) FROM runs") == 0);
         CHECK(scalar(database, "SELECT COUNT(*) FROM plans WHERE senders='[\"wxid_a\",\"wxid_b\"]' AND types='[\"text\"]'") == 1);
         NSString *run = [store startRule:rules[0][@"id"] replay:NO error:NULL]; CHECK(run);
+        CHECK([store activeRunsForAccount:@"account" error:NULL].count == 1);
+        CHECK([store activeRunsForAccount:@"other-account" error:NULL].count == 0);
+        NSDictionary *progress = [store runProgressForRun:run account:@"account" error:NULL];
+        CHECK([progress[@"counts"][@"pending"] isEqual:@100] && [progress[@"deliveries"] count] == 100);
+        CHECK([progress[@"mode"] isEqual:@"group_sync"] && ![progress[@"cancelling"] boolValue]);
+        CHECK(![store runProgressForRun:run account:@"other-account" error:NULL]);
         CHECK(![store startRule:rules[1][@"id"] replay:NO error:NULL]);
         CHECK([store endRun:run error:NULL]);
         CHECK(scalar(database, "SELECT COUNT(*) FROM runs") == 1);

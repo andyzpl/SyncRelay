@@ -5,6 +5,7 @@
 @property(nonatomic, strong) UILabel *countLabel;
 @property(nonatomic, strong) UILabel *phaseLabel;
 @property(nonatomic, strong) UIButton *actionButton;
+@property(nonatomic, strong) UIButton *endButton;
 @property(nonatomic, copy) NSDictionary *model;
 @property(nonatomic) CGFloat unitX;
 @property(nonatomic) CGFloat unitY;
@@ -26,6 +27,10 @@
         _actionButton = [UIButton buttonWithType:UIButtonTypeSystem]; _actionButton.tintColor = SRSettingsAccent();
         _actionButton.backgroundColor = SRSettingsBackground(); _actionButton.layer.cornerRadius = 18;
         [_actionButton addTarget:self action:@selector(pressed) forControlEvents:UIControlEventTouchUpInside];
+        _endButton = [UIButton buttonWithType:UIButtonTypeSystem];
+        [_endButton setTitle:@"结束" forState:UIControlStateNormal];
+        [_endButton addTarget:self action:@selector(endPressed) forControlEvents:UIControlEventTouchUpInside];
+        [self addSubview:_endButton];
         [self addSubview:_countLabel]; [self addSubview:_phaseLabel]; [self addSubview:_actionButton];
         UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(drag:)];
         [self addGestureRecognizer:pan];
@@ -52,7 +57,7 @@
     if (!self.window || self.dragging) return;
     CGRect available = [self availableBounds];
     CGFloat scale = MIN(1.45, MAX(1, [UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize / 17));
-    CGFloat width = MIN(CGRectGetWidth(available), 176 * scale), height = MIN(CGRectGetHeight(available), 56 * scale);
+    CGFloat width = MIN(CGRectGetWidth(available), 288 * scale), height = MIN(CGRectGetHeight(available), 56 * scale);
     if (width < 132 || height < 44) { self.hidden = YES; return; }
     self.hidden = NO;
     CGFloat x = CGRectGetMinX(available) + (CGRectGetWidth(available) - width) * MAX(0, MIN(1, self.unitX));
@@ -67,10 +72,11 @@
     self.countLabel.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleHeadline] scaledFontForFont:[UIFont monospacedDigitSystemFontOfSize:17 weight:UIFontWeightSemibold] maximumPointSize:25];
     self.phaseLabel.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleFootnote] scaledFontForFont:[UIFont systemFontOfSize:13] maximumPointSize:18];
     self.actionButton.titleLabel.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[UIFont systemFontOfSize:15] maximumPointSize:22];
-    self.countLabel.frame = CGRectMake(16, 7 * scale, width - buttonWidth - 32, 23 * scale);
+    self.countLabel.frame = CGRectMake(16, 7 * scale, width - buttonWidth - 84, 23 * scale);
     self.phaseLabel.frame = CGRectMake(16, 30 * scale, width - buttonWidth - 32, 18 * scale);
-    self.actionButton.frame = CGRectMake(width - buttonWidth - 6, 6, buttonWidth, height - 12);
+    self.actionButton.frame = CGRectMake(width - buttonWidth - 56, 6, buttonWidth, height - 12);
     self.actionButton.layer.cornerRadius = (height - 12) / 2;
+    self.endButton.frame = CGRectMake(width - 50, 6, 44, height - 12);
     self.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:self.bounds cornerRadius:self.layer.cornerRadius].CGPath;
 }
 - (void)showModel:(NSDictionary *)model inWindow:(UIWindow *)window {
@@ -81,7 +87,8 @@
     if (changed) {
         self.countLabel.text = [NSString stringWithFormat:@"%@ / %@", model[@"processed"], model[@"total"]];
         NSString *phase = model[@"phase"];
-        self.phaseLabel.text = [@{@"running": @"转发中", @"paused": @"已暂停", @"settling": @"在途处理中"} objectForKey:phase];
+        NSString *mode = [model[@"mode"] isEqual:@"library_forward"] ? @"消息库转发" : @"群同步";
+        self.phaseLabel.text = [NSString stringWithFormat:@"%@ · %@", mode, @{@"running": @"进行中", @"paused": @"已暂停", @"settling": @"收尾中"}[phase] ?: @"已暂停"];
         self.phaseLabel.textColor = [phase isEqual:@"running"] ? SRSettingsAccent() : UIColor.secondaryLabelColor;
         NSString *title = [phase isEqual:@"settling"] ? @"等待" : ([model[@"action"] isEqual:@"pause"] ? @"暂停" : @"继续");
         [self.actionButton setTitle:title forState:UIControlStateNormal];
@@ -96,6 +103,7 @@
     }
 }
 - (void)hide { [self removeFromSuperview]; self.model = nil; }
+- (void)endPressed { if (self.endAction) self.endAction(); }
 - (void)pressed {
     self.actionButton.enabled = NO;
     if (self.action) self.action();

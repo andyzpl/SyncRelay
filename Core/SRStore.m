@@ -772,6 +772,65 @@ static NSArray *SRImagePayloadKeys(void) {
     return [self query:@"SELECT CASE WHEN d.state='uncertain' AND v.attempt_id IS NOT NULL THEN 'submitted' ELSE d.state END AS state,COUNT(*) AS count FROM deliveries d LEFT JOIN submission_receipts v ON v.delivery_id=d.id AND v.attempt_id=d.attempt_id WHERE d.run_id=? GROUP BY CASE WHEN d.state='uncertain' AND v.attempt_id IS NOT NULL THEN 'submitted' ELSE d.state END" values:@[run]];
 }
 
+- (NSArray<NSDictionary *> *)activeRunsForAccount:(NSString *)account error:(NSError **)error {
+    return [self perform:^id{
+        SRRequire(account.length, @"Verified account is required");
+        NSMutableArray *cards = [NSMutableArray array];
+        for (NSDictionary *row in [self query:@"SELECT r.id,r.state,r.started_at,r.rule_id,r.minimum,r.maximum FROM runs r JOIN rules q ON q.id=r.rule_id WHERE r.account=? AND r.state IN ('running','paused','awaiting_resume') ORDER BY r.started_at DESC" values:@[account]]) {
+            NSMutableDictionary *card = [@{@"id":row[@"id"], @"state":row[@"state"], @"startedAt":row[@"started_at"], @"ruleID":row[@"rule_id"], @"minimum":row[@"minimum"], @"maximum":row[@"maximum"], @"counts":@{}} mutableCopy];
+            NSMutableDictionary *counts = [@{@"pending":@0, @"submitting":@0, @"submitted":@0, @"confirmed":@0, @"failed":@0, @"uncertain":@0, @"cancelled":@0} mutableCopy];
+            for (NSDictionary *count in [self countsForRun:row[@"id"]]) counts[count[@"state"]] = count[@"count"];
+            NSUInteger total = 0; for (NSNumber *value in counts.allValues) total += value.unsignedIntegerValue; card[@"total"] = @(total); card[@"processed"] = @(total - [counts[@"pending"] unsignedIntegerValue] - [counts[@"submitting"] unsignedIntegerValue]); card[@"counts"] = counts; BOOL libraryMode = [self query:@"SELECT id FROM library_tasks WHERE run_id=?" values:@[row[@"id"]]].count > 0; card[@"mode"] = libraryMode ? @"message_library" : @"group_sync";
+            [cards addObject:card];
+        }
+        return cards;
+    } transaction:NO error:error];
+}
+
+- (NSDictionary *)runProgressForRun:(NSString *)run account:(NSString *)account error:(NSError **)error {
+    return [self perform:^id{
+        SRRequire(account.length && run.length, @"Verified account and run are required");
+        NSDictionary *row = [self query:@"SELECT r.id,r.state,r.started_at,r.ended_at,r.rule_id,r.minimum,r.maximum FROM runs r WHERE r.id=? AND r.account=?" values:@[run,account]].firstObject;
+        SRRequire(row != nil, @"Run is unavailable for this account");
+        NSMutableDictionary *result = [row mutableCopy];
+        NSMutableDictionary *counts = [@{@"pending":@0, @"submitting":@0, @"submitted":@0, @"confirmed":@0, @"failed":@0, @"uncertain":@0, @"cancelled":@0} mutableCopy];
+        for (NSDictionary *c in [self countsForRun:run]) counts[c[@"state"]] = c[@"count"];
+        result[@"counts"] = counts; result[@"ruleID"] = row[@"rule_id"];
+        NSUInteger total = 0; for (NSNumber *count in counts.allValues) total += count.unsignedIntegerValue;
+        result[@"total"] = @(total); result[@"processed"] = @(total - [counts[@"pending"] unsignedIntegerValue] - [counts[@"submitting"] unsignedIntegerValue]);
+        result[@"deliveries"] = [self query:@"SELECT d.id,d.target,d.position,CASE WHEN d.state='uncertain' AND v.attempt_id IS NOT NULL THEN 'submitted' ELSE d.state END AS state,d.reason FROM deliveries d LEFT JOIN submission_receipts v ON v.delivery_id=d.id AND v.attempt_id=d.attempt_id WHERE d.run_id=? ORDER BY d.position" values:@[run]];
+        BOOL libraryMode = [self query:@"SELECT id FROM library_tasks WHERE run_id=?" values:@[run]].count > 0; result[@"mode"] = libraryMode ? @"message_library" : @"group_sync";
+        result[@"cancelling"] = @([self query:@"SELECT run_id FROM operations_cancellations WHERE run_id=? AND drained_at IS NULL" values:@[run]].count > 0);
+        return result;
+    } transaction:NO error:error];
+}
+
+- (NSDictionary *)libraryTaskSendStats:(NSString *)task account:(NSString *)account error:(NSError **)error {
+    return [self perform:^id{
+        NSDictionary *row = [self query:@"SELECT t.id,t.created_at,t.started_at,t.run_id,r.state FROM library_tasks t LEFT JOIN runs r ON r.id=t.run_id WHERE t.id=? AND t.account=?" values:@[task,account]].firstObject;
+        SRRequire(row != nil, @"Message-library task is unavailable for this account");
+        NSMutableDictionary *result = [@{@"taskID":row[@"id"], @"createdAt":row[@"created_at"], @"startedAt":row[@"started_at"] ?: NSNull.null, @"submitted":@0, @"confirmed":@0, @"failed":@0, @"uncertain":@0} mutableCopy];
+        if ([row[@"run_id"] isKindOfClass:NSString.class]) for (NSDictionary *c in [self countsForRun:row[@"run_id"]]) if ([@[@"submitted",@"confirmed",@"failed",@"uncertain"] containsObject:c[@"state"]]) result[c[@"state"]] = c[@"count"];
+        return result;
+    } transaction:NO error:error];
+}
+
+- (NSDictionary *)libraryItemSendStats:(NSString *)item account:(NSString *)account error:(NSError **)error {
+    return [self perform:^id{
+        SRRequire(account.length && item.length, @"Account and library entry are required");
+        SRRequire([self query:@"SELECT id FROM library_items WHERE id=? AND account=?" values:@[item,account]].count == 1, @"Library entry is unavailable for this account");
+        NSMutableDictionary *result = [@{@"createdAt":NSNull.null, @"startedAt":NSNull.null, @"lastActivityAt":NSNull.null, @"submitted":@0, @"confirmed":@0, @"failed":@0, @"uncertain":@0} mutableCopy];
+        for (NSDictionary *row in [self query:@"SELECT id,created_at,started_at,run_id FROM library_tasks WHERE item_id=? AND account=? ORDER BY rowid DESC" values:@[item,account]]) {
+            if (result[@"createdAt"] == NSNull.null) result[@"createdAt"] = row[@"created_at"];
+            if (result[@"startedAt"] == NSNull.null && row[@"started_at"] != NSNull.null) result[@"startedAt"] = row[@"started_at"];
+            if (row[@"run_id"] != NSNull.null) for (NSDictionary *c in [self countsForRun:row[@"run_id"]]) if ([@[@"submitted",@"confirmed",@"failed",@"uncertain"] containsObject:c[@"state"]]) result[c[@"state"]] = @([result[c[@"state"]] unsignedIntegerValue] + [c[@"count"] unsignedIntegerValue]);
+        }
+        NSDictionary *activity = [self query:@"SELECT MAX(COALESCE(a.ended_at,a.started_at)) AS lastActivityAt FROM attempts a JOIN deliveries d ON d.id=a.delivery_id JOIN library_tasks t ON t.run_id=d.run_id WHERE t.item_id=? AND t.account=?" values:@[item,account]].firstObject;
+        result[@"lastActivityAt"] = activity[@"lastActivityAt"] ?: NSNull.null;
+        return result;
+    } transaction:NO error:error];
+}
+
 - (NSArray<NSString *> *)allocatedTargetsForPlan:(NSString *)plan error:(NSError **)error {
     return [self perform:^id{
         return [[self query:@"SELECT target FROM allocations WHERE plan_id=? ORDER BY target" values:@[plan]] valueForKey:@"target"];

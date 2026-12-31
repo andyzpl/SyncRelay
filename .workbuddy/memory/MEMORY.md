@@ -84,3 +84,24 @@
 - 静态核验 DEB 不需要 dpkg-deb：先用 zipfile 解 artifact，再手写 ar 解析（`!<arch>` + 60 字节头）；
   control 通常是 `control.tar.gz`，theos 产物数据段可能是 `data.tar.lzma`；Mach-O 脂肪头
   cputype `0x100000c`、subtype 高位 `0x80000000` 即 arm64e。
+
+## B-2 两条不可回退的约定（2026-10-27）
+
+- **展示只认冻结快照**：内容页面的分组必须投影「与内容同源」的配置——预览取
+  `capture.status[@"configuration"]`，已准备内容取 `operations_contents.configuration`，
+  已确认计划取 `plan` + `ruleCardsForPlan:`。`configurationForAccount:`（当前设置）只允许在
+  「完全没有当前预览/已准备内容」时兜底，否则用户改设置会造成内容与分组错配。
+- **开始入口唯一**：`startRule:` 只允许出现在执行详情页（`SRCreateRunDetail`）。旧计划页
+  （`SRRecordScreen` kind=SRRecordPlan）只保留浏览与跳转，规则行必须带
+  account + planID + ruleID + 该行显示 runID 进入详情；旧页不得再有自己的命令菜单。
+  删掉的规则历史入口要留在详情页（`查看本组历史批次（只读）`），历史/异常只能读不能执行。
+
+## B-2 另外两条不可回退的约定（2026-10-27 第二轮）
+
+- **首页暂停/继续只认动作行绑定 runID**：`didSelect` 必须把 `action[@"runID"]` 传给处理函数，
+  处理函数不得再自己读 `currentRunID` 当目标；必须校验「账号 → 绑定 runID 非空 →
+  会话属于该账号 → 挂载 runID == 绑定 runID」，失败只提示 + 刷新，命令调用 0 次；
+  `resumeRun:` 用绑定值而不是新读到的批次。
+- **只读分组不得进 nil-plan 详情页**：无已确认 plan 时，分组行点开必须用该行已投影的
+  `name/targets/targetNames` 组装只读目标清单（复用 `SRSourceTextScreen` + `verifyAccount`），
+  不创建假 plan、不调 `smallGroupRulePreview:`、不重查宿主、不读图片、不出现任何执行命令。

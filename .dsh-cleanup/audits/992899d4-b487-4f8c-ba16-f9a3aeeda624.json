@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "planId": "992899d4-b487-4f8c-ba16-f9a3aeeda624",
+  "planDigest": "bfc3e1200de58128b5272bb92765b80f2d86650d6facaf78e62413a4c35e3d7c",
+  "itemsDigest": "2ee898b7a96298f2147bf878c3f46cc2162666c37d6adb357e85fcb667385b11",
+  "itemCount": 26,
+  "decision": "reject",
+  "summary": "拒绝放行：清单包含三个指向 Windows 系统缓存的环境变量路径，未核实其实际归属及引用状态，不应纳入工作区清理。",
+  "risky": [
+    {
+      "path": "%SystemDrive%/ProgramData/Microsoft/Windows/Caches/cversions.2.db",
+      "why": "路径含系统盘环境变量，展开后指向工作区外的 Windows 系统缓存；未展开时实际归属也不明确，不能仅凭“不在保护清单内”认定可移除，quarantine 同样会删除原路径。"
+    },
+    {
+      "path": "%SystemDrive%/ProgramData/Microsoft/Windows/Caches/{6AF0698E-D558-4F6E-9B3C-3716689AF493}.2.ver0x0000000000000001.db",
+      "why": "疑似 Windows 共享缓存数据库，环境变量展开后超出 workspace 范围，且无证据排除系统或其他进程引用，必须从本批排除。"
+    },
+    {
+      "path": "%SystemDrive%/ProgramData/Microsoft/Windows/Caches/{DDF571F2-BE98-426D-8288-1A9A39C3FDA2}.2.ver0x0000000000000001.db",
+      "why": "疑似 Windows 共享缓存数据库，环境变量展开后超出 workspace 范围，且无证据排除系统或其他进程引用，必须从本批排除。"
+    }
+  ],
+  "mustKeep": [
+    "%SystemDrive%/ProgramData/Microsoft/Windows/Caches/cversions.2.db",
+    "%SystemDrive%/ProgramData/Microsoft/Windows/Caches/{6AF0698E-D558-4F6E-9B3C-3716689AF493}.2.ver0x0000000000000001.db",
+    "%SystemDrive%/ProgramData/Microsoft/Windows/Caches/{DDF571F2-BE98-426D-8288-1A9A39C3FDA2}.2.ver0x0000000000000001.db"
+  ],
+  "provider": "magpie",
+  "model": "zuco/gpt-6.1-sol",
+  "createdAt": "2026-12-06T13:21:36.958Z"
+}

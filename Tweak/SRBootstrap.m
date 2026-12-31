@@ -3,6 +3,7 @@
 #import "UI/SRPanel.h"
 #import "Core/SRRuntimeLog.h"
 #import "Core/SRVersion.h"
+#import "Adapter/SRHostGate.h"
 
 /* Startup restores storage/settings only. Every device checkpoint needs a manual start. */
 static SRStore *SRRepository;
@@ -13,7 +14,7 @@ static void SRShowSettings(SRStore *store) {
 
 __attribute__((constructor)) static void SRInitialize(void) {
     @autoreleasepool {
-        if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.tencent.xin"]) return;
+        if (!SRHostGateAllowsBootstrap(^Class(NSString *name) { return NSClassFromString(name); })) return;
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             @autoreleasepool {
                 NSError *error = nil;
