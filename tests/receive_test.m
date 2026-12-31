@@ -648,7 +648,9 @@ int main(void) {
         NSMutableDictionary *textOnly = draft(); textOnly[@"types"] = @[@"text"];
         CHECK([receiver armForAccount:current configuration:textOnly error:NULL]);
         CHECK(![receiver armForAccount:current sourceGroup:@"mother@chatroom" error:NULL]);
-        CHECK([makeReceiver(@"8.0.76", ReceiveManager.class) armForAccount:current sourceGroup:@"mother@chatroom" error:NULL]);
+        // A live receiver owns the manager hook until it is stopped; a second
+        // receiver must fail closed instead of replacing that listener.
+        CHECK(![makeReceiver(@"8.0.76", ReceiveManager.class) armForAccount:current sourceGroup:@"mother@chatroom" error:NULL]);
         for (NSString *key in @[@"m_nsFromUsr", @"m_nsToUsr", @"m_nsRealChatUsr"]) {
             ReceiveWrap *bad = wrap(); [bad setValue:@"wrong@chatroom" forKey:key];
             [manager AsyncOnAddMsg:@"mother@chatroom" MsgWrap:bad];
