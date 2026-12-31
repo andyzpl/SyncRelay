@@ -9,7 +9,10 @@ SOURCE_PATH = BUILD / 'UI/SRLibraryScreens.m'
 if not SOURCE_PATH.exists():
     SOURCE_PATH = ROOT / 'UI/SRLibraryScreens.m'
 SOURCE = SOURCE_PATH.read_text(encoding='utf-8')
-HEADER = (BUILD / 'UI/SRLibraryScreens.h').read_text(encoding='utf-8')
+HEADER_PATH = BUILD / 'UI/SRLibraryScreens.h'
+if not HEADER_PATH.exists():
+    HEADER_PATH = ROOT / 'UI/SRLibraryScreens.h'
+HEADER = HEADER_PATH.read_text(encoding='utf-8')
 PICKER = SOURCE.split('@implementation SRTargetPickerScreen', 1)[1].split('@end', 1)[0]
 
 
