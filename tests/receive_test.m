@@ -692,7 +692,11 @@ int main(void) {
 
         // Stopped/re-armed captures must not consume a callback queued by an older generation.
         CHECK([capture armForAccount:current configuration:draft() error:NULL]);
-        CHECK([receiver armForAccount:current configuration:draft() error:NULL]);
+        NSError *rearmError = nil;
+        if (![receiver armForAccount:current configuration:draft() error:&rearmError]) {
+            NSLog(@"receiver rearm failed: %@", rearmError.localizedDescription);
+            abort();
+        }
         [manager AsyncOnAddMsg:@"mother@chatroom" MsgWrap:wrap()];
         [receiver stop]; [capture cancel];
         CHECK([capture armForAccount:current configuration:draft() error:NULL]);
