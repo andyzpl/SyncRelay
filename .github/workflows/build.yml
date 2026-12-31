@@ -86,6 +86,10 @@ jobs:
       - name: Install build tools
         if: github.event_name == 'workflow_dispatch' && inputs.build_deb
         run: |
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          if ! command -v dpkg-deb >/dev/null 2>&1 || ! command -v ldid >/dev/null 2>&1; then
+            brew install --force-bottle dpkg ldid
+          fi
           command -v make
           command -v dpkg-deb
           command -v ldid
