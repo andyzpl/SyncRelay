@@ -693,24 +693,24 @@ int main(void) {
         // Stopped/re-armed captures must not consume a callback queued by an older generation.
         CHECK([capture armForAccount:current configuration:draft() error:NULL]);
         NSError *rearmError = nil;
-        if (![receiver armForAccount:current configuration:draft() error:&rearmError]) {
+        if (![receiver armForAccount:current configuration:textOnly error:&rearmError]) {
             NSLog(@"receiver rearm failed: %@", rearmError.localizedDescription);
             abort();
         }
         [manager AsyncOnAddMsg:@"mother@chatroom" MsgWrap:wrap()];
         [receiver stop]; [capture cancel];
         CHECK([capture armForAccount:current configuration:draft() error:NULL]);
-        CHECK([receiver armForAccount:current configuration:draft() error:NULL]); pump();
+        CHECK([receiver armForAccount:current configuration:textOnly error:NULL]); pump();
         CHECK(!capture.preview && received.count == 1);
         [manager AsyncOnAddMsg:@"mother@chatroom" MsgWrap:wrap()]; current = @"wxid_switched"; pump();
         CHECK(!capture.preview && received.count == 1 && ![receiver.diagnostics[@"armed"] boolValue]);
         [capture cancel]; current = @"wxid_account";
         SRWeChatReceiver *replacement = makeReceiver(@"8.0.76", ReceiveManager.class); weakReceiver = replacement;
-        CHECK([replacement armForAccount:current configuration:draft() error:NULL]);
+        CHECK([replacement armForAccount:current configuration:textOnly error:NULL]);
         before = manager.calls; [manager AsyncOnAddMsg:@"mother@chatroom" MsgWrap:wrap()]; pump();
         CHECK(manager.calls == before + 1 && received.count == 2); [replacement stop];
         SRWeChatReceiver *inherited = makeReceiver(@"8.0.79", InheritedReceiveManager.class); weakReceiver = inherited;
-        CHECK([inherited armForAccount:current configuration:draft() error:NULL]);
+        CHECK([inherited armForAccount:current configuration:textOnly error:NULL]);
         InheritedReceiveManager *subclass = [[InheritedReceiveManager alloc] init];
         [subclass AsyncOnAddMsg:@"mother@chatroom" MsgWrap:wrap()]; pump();
         CHECK(subclass.calls == 1 && received.count == 3); [inherited stop];
@@ -718,6 +718,7 @@ int main(void) {
         // Own messages use the same selected-wxid filter and freeze only with a server ID.
         NSMutableDictionary *ownDraft = draft();
         ownDraft[@"senders"] = @[@{@"id": current, @"name": @"Me"}];
+        ownDraft[@"types"] = @[@"text"];
         weakReceiver = receiver;
         CHECK([capture armForAccount:current configuration:ownDraft error:NULL]);
         CHECK([receiver armForAccount:current configuration:ownDraft error:NULL]);
