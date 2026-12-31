@@ -166,7 +166,6 @@ static NSUInteger SRTargetCount(NSDictionary *draft) {
 @property(nonatomic, strong) SREntryPreferences *entryPreferences;
 @property(nonatomic, strong) SRWeChatSettingsEntry *settingsEntry;
 @property(nonatomic) BOOL settingsFooterActive;
-@property(nonatomic, copy) NSString *pageMode;
 @property(nonatomic, strong) NSMutableDictionary *draft;
 @property(nonatomic, copy) NSString *account;
 @property(nonatomic, copy) NSString *status;
@@ -186,7 +185,7 @@ static NSUInteger SRTargetCount(NSDictionary *draft) {
 @implementation SRPanel
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.pageMode = @"home"; self.title = @"SyncRelay";
+    self.title = @"SyncRelay 转发";
     SRStyleSettingsTable(self);
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"关闭" style:UIBarButtonItemStylePlain target:self action:@selector(close)];
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"保存" style:UIBarButtonItemStyleDone target:self action:@selector(save)];
@@ -325,23 +324,14 @@ static NSUInteger SRTargetCount(NSDictionary *draft) {
     [SRRuntimeLog.shared record:@"draft_saved" facts:[self diagnosticDraft]];
     SRAlert(self, @"已保存", @"下次打开会恢复该账号的统一转发条件、排除群和规则分组。保存不会创建发送任务。" );
 }
-- (NSArray<NSNumber *> *)visibleSections {
-    if ([self.pageMode isEqual:@"groups"]) return @[@3];
-    if ([self.pageMode isEqual:@"sync"]) return @[@1, @4];
-    return @[@2, @0];
+// Preserve action dispatch IDs while putting configuration before diagnostics.
+static NSInteger SRPanelSection(NSInteger displayedSection) {
+    static const NSInteger sections[] = {1, 2, 3, 4, 0};
+    return sections[displayedSection];
 }
-- (NSInteger)sectionID:(NSInteger)section { return [self visibleSections][section].integerValue; }
-- (void)showPage:(NSString *)mode {
-    self.pageMode = mode;
-    self.title = @{@"home": @"SyncRelay", @"groups": @"群分组", @"sync": @"群同步", @"settings": @"设置"}[mode];
-    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:[mode isEqual:@"home"] ? @"关闭" : @"首页" style:UIBarButtonItemStylePlain target:self action:[mode isEqual:@"home"] ? @selector(close) : @selector(showHome)];
-    [self.tableView reloadData];
-}
-- (void)showHome { [self showPage:@"home"]; }
-- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return [self.pageMode isEqual:@"home"] ? 1 : [self visibleSections].count; }
+- (NSInteger)numberOfSectionsInTableView:(__unused UITableView *)tableView { return 5; }
 - (NSInteger)tableView:(__unused UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if ([self.pageMode isEqual:@"home"]) return 6;
-    section = [self sectionID:section];
+    section = SRPanelSection(section);
     if (section == 0) return 10;
     if (section == 1) return 4;
     if (section == 2) return 1;
@@ -349,12 +339,10 @@ static NSUInteger SRTargetCount(NSDictionary *draft) {
     return [self.draft[@"rules"] count] + 3;
 }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    if ([self.pageMode isEqual:@"home"]) return nil;
-    return @{@0: @"高级诊断与入口", @1: @"群同步专属来源", @2: @"通用发送间隔", @3: @"目标群分组", @4: @"捕获与确认"}[@([self sectionID:section])];
+    return @[@"来源设置", @"发送间隔", @"目标群与规则", @"源消息与计划", @"更多设置"][section];
 }
 - (NSString *)tableView:(__unused UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if ([self.pageMode isEqual:@"home"]) return @"消息库转发独立于群同步来源。先保存群分组，再选择库消息和目标分组。";
-    section = [self sectionID:section];
+    section = SRPanelSection(section);
     if (section == 0) return [NSString stringWithFormat:@"SyncRelay %@ · 开发版\n%@", SR_PLUGIN_VERSION, self.status ?: @"小群测试需手动开始"];
     if (section == 1) return self.dirty ? @"修改尚未保存，请点右上角“保存”。" : @"所有规则共用来源条件；图片先捕获并预览，不自动发送。";
     if (section == 2) return @"下限至少 3 秒；默认 5–10 秒。上下限相同则固定间隔。";
@@ -362,13 +350,7 @@ static NSUInteger SRTargetCount(NSDictionary *draft) {
     return @"母群自动排除，默认每条 100 群；200 群为高级规格，不足按实际数量分组。";
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
-    if ([self.pageMode isEqual:@"home"]) {
-        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-        SRStyleSettingsCell(cell); cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        cell.textLabel.text = @[@"进行中的任务", @"消息库转发", @"群同步", @"群分组", @"转发记录", @"设置"][path.row];
-        return cell;
-    }
-    NSInteger section = [self sectionID:path.section];
+    NSInteger section = SRPanelSection(path.section);
     BOOL accessible = UIContentSizeCategoryIsAccessibilityCategory(tableView.traitCollection.preferredContentSizeCategory);
     NSString *reuse = accessible ? @"setting-accessible" : @"setting-value";
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:reuse] ?: [[UITableViewCell alloc]
@@ -1107,28 +1089,7 @@ static NSUInteger SRTargetCount(NSDictionary *draft) {
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
-    if ([self.pageMode isEqual:@"home"]) {
-        if (path.row == 5) { [self showPage:@"settings"]; return; }
-        if (![self checkAccount]) return;
-        NSString *account = self.account; BOOL (^verify)(void) = [self planVerifier];
-        NSString *(^currentAccount)(void) = ^NSString * { return verify() ? account : nil; };
-        if (path.row == 0) [self.navigationController pushViewController:SRActiveTasksController(self.store, self.smallGroupSession, account, currentAccount) animated:YES];
-        if (path.row == 1) {
-            if (self.dirty) { SRAlert(self, @"请先保存群分组", @"消息库读取当前账号已保存的目标分组。"); return; }
-            __weak typeof(self) weakSelf = self;
-            UIViewController *library = SRLibraryController(self.store, account, currentAccount, ^{
-                SRPanel *panel = weakSelf; if (!panel || ![panel checkAccount] || ![panel.account isEqual:account]) return;
-                [panel.navigationController popToViewController:panel animated:YES]; [panel showPage:@"groups"];
-            });
-            [self.navigationController pushViewController:library animated:YES];
-        }
-        if (path.row == 2) [self showPage:@"sync"];
-        if (path.row == 3) [self showPage:@"groups"];
-        if (path.row == 4) [self.navigationController pushViewController:SRReadonlyHistoryController(self.store, account, currentAccount) animated:YES];
-        if (path.row == 5) [self showPage:@"settings"];
-        return;
-    }
-    NSInteger section = [self sectionID:path.section];
+    NSInteger section = SRPanelSection(path.section);
     if (section == 0) {
         if (path.row == 1) {
             if (self.dirty) { SRAlert(self, @"有未保存的修改", @"请先保存，或关闭并放弃修改后重新打开。"); return; }
