@@ -145,7 +145,7 @@ static NSString *SRLibraryStatsDescription(NSDictionary *stats, NSTimeInterval n
         else { if (self.page > 0 && path.row == 1) self.page--; else self.page++; [self reloadLibrary]; }
         return;
     }
-    if (path.row >= self.rows.count) return;
+    if ((NSUInteger)path.row >= self.rows.count) return;
     NSDictionary *row = self.rows[path.row];
     if (self.version) { [self confirmRule:row]; return; }
     SRLibraryScreen *child = [self child];
