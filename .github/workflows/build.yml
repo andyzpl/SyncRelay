@@ -86,8 +86,9 @@ jobs:
       - name: Install build tools
         if: github.event_name == 'workflow_dispatch' && inputs.build_deb
         run: |
-          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
-          brew install dpkg ldid
+          command -v make
+          command -v dpkg-deb
+          command -v ldid
       - name: Set up pinned toolchain (same revisions as OwnHide)
         if: github.event_name == 'workflow_dispatch' && inputs.build_deb
         run: |
