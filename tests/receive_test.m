@@ -163,6 +163,7 @@ static NSMutableDictionary *draft(void) {
 static NSMutableDictionary *draftForSender(NSString *sender) {
     NSMutableDictionary *value = draft();
     value[@"senders"] = @[@{@"id": sender, @"name": @"Selected sender"}];
+    value[@"types"] = @[@"text"];
     return value;
 }
 @interface SRWeChatReceiver (ImageFixture)
