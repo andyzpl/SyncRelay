@@ -508,7 +508,9 @@ static void checkReflectedMessage(void) {
     CHECK([facts[@"fromIsAccount"] boolValue] && [facts[@"toIsSource"] boolValue]);
     CHECK([receiver.diagnostics[@"stringReadStrategy"] isEqual:@"declared_runtime"]);
     [receiver stop];
-    CHECK([receiver armForAccount:@"wxid_account" configuration:draft() error:NULL]);
+    NSMutableDictionary *textConfiguration = draft();
+    textConfiguration[@"types"] = @[@"text"];
+    CHECK([receiver armForAccount:@"wxid_account" configuration:textConfiguration error:NULL]);
     own.m_nsFromUsr = @"mother@chatroom"; own.m_nsToUsr = @"wxid_account"; own.m_nsRealChatUsr = @"wxid_sender";
     [manager AsyncOnAddMsg:@"mother@chatroom" MsgWrap:own]; pump();
     CHECK(received.count == 2 && [received[1][@"sender"] isEqual:@"wxid_sender"]);
