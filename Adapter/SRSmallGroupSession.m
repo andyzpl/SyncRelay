@@ -235,6 +235,7 @@ static BOOL SRSmallSubmitted(NSDictionary *evidence, NSDictionary *source, NSStr
     return self.dispatchEnabled ? [self pauseForAccount:self.account error:error] : [self resumeRun:self.run account:self.account error:error];
 }
 - (BOOL)needsIdleTimer { return self.busy && (self.dispatchEnabled || self.host != nil); }
+- (NSString *)currentRunID { return [self.run copy]; }
 - (NSDictionary *)status {
     NSMutableDictionary *counts = [self.lastSummary[@"counts"] mutableCopy] ?: [NSMutableDictionary dictionary];
     NSString *state = self.lastSummary[@"state"] ?: @"idle";

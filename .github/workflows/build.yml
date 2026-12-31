@@ -17,8 +17,7 @@ permissions:
 
 jobs:
   build:
-    # Use the standard Intel image while hosted macOS arm64 capacity is constrained.
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 30
     env:
       THEOS_REV: cfba89a53a05b4a1b822121158acc3669c20602f
@@ -87,6 +86,10 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.build_deb
         run: |
           command -v make
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          brew install --force-bottle dpkg ldid
+          command -v dpkg-deb
+          command -v ldid
       - name: Set up pinned toolchain (same revisions as OwnHide)
         if: github.event_name == 'workflow_dispatch' && inputs.build_deb
         run: |
@@ -120,11 +123,9 @@ jobs:
           test "$count" = 1
           deb=$(find packages -maxdepth 1 -name '*.deb')
           mkdir -p "$RUNNER_TEMP/package-check"
-          ar t "$deb"
-          ar x "$deb" --output "$RUNNER_TEMP/package-check"
-          data_archive=$(find "$RUNNER_TEMP/package-check" -maxdepth 1 -name 'data.tar.*' | head -n 1)
-          test -n "$data_archive"
-          tar -xf "$data_archive" -C "$RUNNER_TEMP/package-check"
+          dpkg-deb -I "$deb"
+          test "$(dpkg-deb -f "$deb" Architecture)" = iphoneos-arm
+          dpkg-deb -x "$deb" "$RUNNER_TEMP/package-check"
           dylib="$RUNNER_TEMP/package-check/Library/MobileSubstrate/DynamicLibraries/SyncRelay.dylib"
           test -f "$dylib"
           test -f "$RUNNER_TEMP/package-check/Library/MobileSubstrate/DynamicLibraries/SyncRelay.plist"

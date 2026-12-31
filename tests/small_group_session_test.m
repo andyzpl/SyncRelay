@@ -107,6 +107,7 @@ int main(void) {
         rules = makePlan(store, @"first", 3); rule = rules[0][@"id"];
         CHECK(![session startRule:rule account:@"other" error:NULL]); CHECK(!session.busy && !session.needsIdleTimer);
         CHECK([session startRule:rule account:@"account" error:NULL]); run = latest(store, rule);
+        CHECK([session.currentRunID isEqual:run]);
         CHECK(session.busy && session.needsIdleTimer && !session.usedNativeHost);
         CHECK([session progressBelongsToCurrentAccount]); account = @"other"; CHECK(![session progressBelongsToCurrentAccount]); account = @"account";
         CHECK([[SRExecutionProgress modelForStatus:session.status][@"total"] isEqual:@3]);
@@ -265,6 +266,7 @@ int main(void) {
         CHECK(![store smallGroupRun:lastRun account:@"account" error:NULL]);
         CHECK(![session endRun:lastRun account:@"other" error:NULL]);
         CHECK([session endRun:lastRun account:@"account" error:NULL]); CHECK(!session.busy && !session.needsIdleTimer);
+        CHECK(session.currentRunID == nil);
         CHECK(count(store, lastRun, @"cancelled") == 1);
         // v2 cancellation preserves actual in-flight readback and releases only after drain.
         rules = makePlan(store, @"cancel-drain", 2); session = newSession();

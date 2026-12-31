@@ -36,6 +36,7 @@ typedef id<SRSmallGroupHost> _Nullable (^SRSmallGroupHostFactory)(NSDictionary *
 - (BOOL)progressBelongsToCurrentAccount;
 @property(nonatomic, readonly) BOOL busy;
 @property(nonatomic, readonly) BOOL needsIdleTimer;
+@property(nonatomic, copy, readonly, nullable) NSString *currentRunID;
 @property(nonatomic, readonly) BOOL usedNativeHost;
 - (NSDictionary *)status;
 - (NSDictionary *)diagnostics;

@@ -1365,7 +1365,7 @@ static NSUInteger SRTargetCount(NSDictionary *draft) {
     [self.sourceTimeProbe tick];
     [self.smallGroupSession tick];
     if (!self.smallGroupSession.needsIdleTimer || (self.forwardingBackgroundRun &&
-        ![self.forwardingBackgroundRun isEqual:self.smallGroupSession.status[@"run"]])) [self endForwardingBackgroundTask];
+        ![self.forwardingBackgroundRun isEqual:self.smallGroupSession.currentRunID])) [self endForwardingBackgroundTask];
     BOOL hold = self.smallGroupSession.needsIdleTimer;
     if (hold && !self.smallGroupOwnsIdleTimer) {
         self.smallGroupPreviousIdleTimer = UIApplication.sharedApplication.idleTimerDisabled;
@@ -1385,7 +1385,7 @@ static NSUInteger SRTargetCount(NSDictionary *draft) {
     if (!app.protectedDataAvailable) return NO;
     if (app.applicationState == UIApplicationStateActive) return YES;
     return self.forwardingBackgroundTask != UIBackgroundTaskInvalid && self.forwardingBackgroundRun.length &&
-        [self.forwardingBackgroundRun isEqual:self.smallGroupSession.status[@"run"]] && self.smallGroupSession.needsIdleTimer;
+        [self.forwardingBackgroundRun isEqual:self.smallGroupSession.currentRunID] && self.smallGroupSession.needsIdleTimer;
 }
 - (void)endForwardingBackgroundTask {
     UIBackgroundTaskIdentifier task = self.forwardingBackgroundTask;
@@ -1573,7 +1573,7 @@ static NSUInteger SRTargetCount(NSDictionary *draft) {
 - (void)resigningActive:(__unused NSNotification *)notification {
     [self.sourceTimeProbe noteApplicationInactive];
     UIApplication *app = UIApplication.sharedApplication;
-    NSString *run = self.smallGroupSession.status[@"run"];
+    NSString *run = self.smallGroupSession.currentRunID;
     if (self.forwardingBackgroundTask == UIBackgroundTaskInvalid && run.length &&
         self.smallGroupSession.needsIdleTimer && app.protectedDataAvailable) {
         __weak typeof(self) weakSelf = self;
