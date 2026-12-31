@@ -5,7 +5,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / '.build-cache/host-adaptive-build'
-SOURCE = (BUILD / 'UI/SRLibraryScreens.m').read_text(encoding='utf-8')
+SOURCE_PATH = BUILD / 'UI/SRLibraryScreens.m'
+if not SOURCE_PATH.exists():
+    SOURCE_PATH = ROOT / 'UI/SRLibraryScreens.m'
+SOURCE = SOURCE_PATH.read_text(encoding='utf-8')
 HEADER = (BUILD / 'UI/SRLibraryScreens.h').read_text(encoding='utf-8')
 PICKER = SOURCE.split('@implementation SRTargetPickerScreen', 1)[1].split('@end', 1)[0]
 
